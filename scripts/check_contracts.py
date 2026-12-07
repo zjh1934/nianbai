@@ -67,10 +67,12 @@ feed = (root / 'scripts/publish_feed.py').read_text(encoding='utf-8')
 for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 'purge.jsdelivr.net']:
     if a not in feed:
         errs.append('订阅源脚本缺 ' + a)
-for line in feed.splitlines():
-    if line.startswith('FEED_URL =') or line.startswith('APK_CDN ='):
-        if '@main' in line:
-            errs.append('订阅链接用了 @main 分支缓存写法')
+# v0.1.9：无别名写法被 jsdelivr 12h 长缓存钉住旧版；固定订阅链接必须是 @main，
+# 且 CI 每版 purge 这个别名并连续自检。旧规则（禁 @main）作废。
+if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' not in feed:
+    errs.append('固定订阅链接没有改用 @main 写法')
+if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"' in feed:
+    errs.append('订阅源退回无别名长缓存写法')
 if 'f"{DIST}@main"' not in feed:
     errs.append('purge 少了 @main 旧路径')
 if '订阅源自检' not in feed:
