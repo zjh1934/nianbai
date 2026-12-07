@@ -46,6 +46,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.TransformOrigin
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
@@ -88,8 +90,15 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
  *    吸顶后任务行从实底下面穿过，才有「上下两个模块」的硬边界
  * 4. `tailNeed()`：短列表补白，3 条演示任务也能把大卡滚到完全折叠
  *
- * 大卡用 `graphicsLayer` 视差淡出（滚过 0.8 卡高后 alpha 到 0，彻底消失，不是留个残影）。
+ * 大卡用 `graphicsLayer` 视差淡出（参考 0.85 系数，保留 0.15 残影缓慢淡出，与细条弹簧入场交叠才自然）。
  * `SwipeRevealCoordinator.nestedScrollConnection` 让列表一滚动就收起所有已展开行。
+ *
+ * **v0.1.11 修「自然」**：0.1.10 把参考的弹簧机制换成了线性/默认动画——细条 alpha
+ * 逐帧线性跟 collapse、snap 用默认 spring、大卡淡出系数被改没、slotY 少基准修正。
+ * 这版全部对齐：`TbMotion.page`(420/1.0 临界阻尼) 驱动吸附、`TbMotion.fluid`(380/0.78)
+ * + presence 同构驱动细条出入场、大卡 `1f - 0.85f * min(1, s/(0.8h))`、
+ * `slotY = offset - origin + topInsetPx`、`pin = topInsetPx + 54dp * collapse`、
+ * 吸顶底 8dp 渐入、补白只增不减。
  *
  * 适配（不照搬）：下载器细条是吞吐读数，念白没有下载吞吐 → 正文一行 + 真·纯进度条；
  * 不照搬「下载」大标题与搜索/排序假按钮；右滑＝播放/继续，左滑＝复制文本/删除任务。
@@ -105,7 +114,6 @@ private val TILE_GAP = 6.dp
 private val CARD_H = 264.dp
 private val TABS_H = 46.dp
 private val STRIP_H = 48.dp
-private val STRIP_GAP = 8.dp
 
 private const val KEY_HERO = "hero"
 private const val KEY_TABS = "tabs"
@@ -123,10 +131,14 @@ private val FACETS = listOf("全部 3", "合成中 0", "排队 0", "已完成 3"
 
 /** 首页滚动追踪：照参考 ListTracker，全部在 graphicsLayer / draw 阶段读，不触发重组。 */
 @androidx.compose.runtime.Stable
-private class HomeScrollTracker(private val state: LazyListState) {
+private class HomeScrollTracker(
+    private val state: LazyListState,
+    private val topInsetPx: Float = 0f,
+) {
     var heroHeight = 1f
         private set
     private var restTop = Float.NaN
+    private var headerRest = Float.NaN
 
     private fun atRest() = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
     private fun find(key: Any) = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
@@ -144,11 +156,17 @@ private class HomeScrollTracker(private val state: LazyListState) {
         return ((heroScroll() - 0.35f * h) / (0.5f * h)).coerceIn(0f, 1f)
     }
 
-    /** 粘性分面占位项当前的屏幕 y；已滚过 → 负无穷，尚未出现 → 正无穷。 */
+    /**
+     * 粘性分面占位项当前的屏幕 y；已滚过 → 负无穷，尚未出现 → 正无穷。
+     * 参考 ListTracker：`slot.offset - origin + topInsetPx`，origin 是静止时页头项的 offset。
+     * 0.1.10 漏了这一减一加，分面起始 y 与列表占位不对齐，`max(slotY, pin)` 交接处会「咔」一下。
+     */
     fun slotY(): Float {
+        if (atRest()) find(KEY_HERO)?.let { headerRest = it.offset.toFloat() }
         val slot = find(KEY_TABS)
             ?: return if (state.firstVisibleItemIndex >= 2) -1e6f else 1e6f
-        return slot.offset.toFloat()
+        val origin = if (headerRest.isNaN()) 0f else headerRest
+        return slot.offset - origin + topInsetPx
     }
 
     /**
@@ -173,6 +191,7 @@ private class HomeScrollTracker(private val state: LazyListState) {
             ?: info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size }
             ?: return null
         val room = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
+        // 估计只会偏大；HomePage 里只取 max 冻结，补白高度在滚动中单调不缩 → 不跳
         return (room - (end - slot.offset)).coerceAtLeast(0)
     }
 }
@@ -186,25 +205,37 @@ fun HomePage(
     val tracker = remember(listState) { HomeScrollTracker(listState) }
     val coordinator = rememberSwipeRevealCoordinator()
     val density = LocalDensity.current
-    val pinFullPx = with(density) { (STRIP_H + STRIP_GAP).toPx() }
+    val topInsetPx = 0f // HomePage 已在 AppTopBar 之下
+    val inset54Px = with(density) { 54.dp.toPx() }
     val fadePx = with(density) { 8.dp.toPx() }
+    val minus14Px = with(density) { (-14).dp.toPx() }
     val bgColor = MaterialTheme.colorScheme.background
     val stripVisible by remember(tracker) { derivedStateOf { tracker.collapse() > 0.55f } }
+    // 参考 rememberChromePresence：布尔阈值触发，弹簧把 0→1 跑完；退场结束后 composed=false。
+    // 不是逐帧线性跟随 collapse —— 那正是 0.1.10「突兀」的主因。
+    val presence = remember { Animatable(if (stripVisible) 1f else 0f) }
+    var stripComposed by remember { mutableStateOf(stripVisible) }
     var facet by remember { mutableStateOf(0) }
     var tailPx by remember { mutableStateOf(0) }
     val isBook = scope == "电子书"
 
-    // 短列表补白：让 3 条演示任务也能滚到完全折叠
-    LaunchedEffect(tracker) {
-        snapshotFlow { tracker.tailNeed() }.collect { need -> if (need != null) tailPx = need }
+    LaunchedEffect(stripVisible) {
+        if (stripVisible) stripComposed = true
+        presence.animateTo(if (stripVisible) 1f else 0f, TbMotion.fluid)
+        if (!stripVisible) stripComposed = false
     }
-    // 松手 / 惯性结束后二元吸附：大卡绝不停在半折叠状态。
-    // 用户再次拖动会打断吸附动画（只取消该子协程）。
+    // 短列表补白：只增不减冻结，滚动中布局不跳
+    LaunchedEffect(tracker) {
+        snapshotFlow { tracker.tailNeed() }.collect { need ->
+            if (need != null && need > tailPx) tailPx = need
+        }
+    }
+    // 松手 / 惯性结束后二元吸附：page 弹簧（临界阻尼无回弹），不是默认 spring
     LaunchedEffect(tracker) {
         snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
             if (!scrolling) {
                 val delta = tracker.snapDelta()
-                if (delta != null) launch { listState.animateScrollBy(delta) }
+                if (delta != null) launch { listState.animateScrollBy(delta, TbMotion.page) }
             }
         }
     }
@@ -227,8 +258,8 @@ fun HomePage(
                             val k = 1f - 0.06f * min(1f, sc / h)
                             scaleX = k
                             scaleY = k
-                            // 滚过 0.8 卡高后彻底消失，不留半透明残影叠在顶部模块上
-                            alpha = (1f - min(1f, sc / (0.8f * h))).coerceIn(0f, 1f)
+                            // 参考系数 0.85：保留 0.15 残影、缓慢淡出，与细条弹簧入场交叠才自然
+                            alpha = (1f - 0.85f * min(1f, sc / (0.8f * h))).coerceIn(0f, 1f)
                         }
                 ) { RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast) }
             }
@@ -273,17 +304,19 @@ fun HomePage(
         }
 
         // ── 顶部模块 A：进度细条（列表外，钉在状态栏下） ──
+        // chromeFade 同构：alpha / translateY / scale 全由弹簧 progress 驱动，pivotY=0。
         // 不照搬下载器的吞吐读数：念白没有下载吞吐，细条用自己真正有的正文 + 合成进度。
-        Box(
+        if (stripComposed) Box(
             Modifier.align(Alignment.TopCenter)
                 .fillMaxWidth().padding(horizontal = 16.dp).height(STRIP_H)
                 .graphicsLayer {
-                    val c = tracker.collapse()
-                    val a = ((c - 0.4f) / 0.3f).coerceIn(0f, 1f)
-                    alpha = a
-                    translationY = (-14f) * (1f - a)
-                    scaleX = 0.96f + 0.04f * a
-                    scaleY = 0.96f + 0.04f * a
+                    val raw = presence.value.coerceIn(0f, 1f)
+                    alpha = raw
+                    translationY = minus14Px * (1f - raw)
+                    val k = 0.96f + 0.04f * raw
+                    scaleX = k
+                    scaleY = k
+                    transformOrigin = TransformOrigin(0.5f, 0f)
                 }
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surface)
@@ -317,22 +350,24 @@ fun HomePage(
             Modifier.align(Alignment.TopStart)
                 .fillMaxWidth()
                 .graphicsLayer {
-                    val pin = pinFullPx * tracker.collapse()
+                    val pin = topInsetPx + inset54Px * tracker.collapse()
                     translationY = max(tracker.slotY(), pin)
                 }
                 .drawBehind {
-                    val pin = pinFullPx * tracker.collapse()
+                    val pin = topInsetPx + inset54Px * tracker.collapse()
                     val stuck = ((pin - tracker.slotY()) / fadePx).coerceIn(0f, 1f)
                     if (stuck > 0f) {
+                        // 8dp 渐入，只在真正吸顶后显底；不是一上滑就整块变色
                         drawRect(
                             color = bgColor,
                             size = androidx.compose.ui.geometry.Size(size.width, size.height),
-                            alpha = stuck
+                            alpha = 0.88f * stuck
                         )
-                        drawRect(
+                        drawLine(
                             color = Hair,
-                            topLeft = Offset(0f, size.height - 2f),
-                            size = androidx.compose.ui.geometry.Size(size.width, 2f),
+                            start = Offset(0f, size.height - 1f),
+                            end = Offset(size.width, size.height - 1f),
+                            strokeWidth = 2f,
                             alpha = stuck
                         )
                     }

@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 11' not in g:
-    errs.append('versionCode 未递增到 11')
+if 'versionCode = 12' not in g:
+    errs.append('versionCode 未递增到 12')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.10':
-    errs.append('版本号不是 0.1.10')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.11':
+    errs.append('版本号不是 0.1.11')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -186,7 +186,7 @@ for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'detectHoriz
     if a not in swipe:
         errs.append('横滑机制缺 ' + a)
 for a in ['class HomeScrollTracker', 'fun slotY()', 'fun collapse()', 'fun heroScroll()',
-          'pinFullPx * tracker.collapse()', 'KEY_HERO', 'KEY_TABS', 'KEY_TAIL',
+          'topInsetPx + inset54Px * tracker.collapse()', 'KEY_HERO', 'KEY_TABS', 'KEY_TAIL',
           'nestedScroll(coordinator.nestedScrollConnection)',
           'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
           'TaskDemoRow(', 'TbSwipeAction("播放 / 继续"', 'TbSwipeAction("删除任务"']:
@@ -205,16 +205,41 @@ if 'verticalScroll(textScroll)' not in pages:
 
 # ── v0.1.10：松手二元吸附 + pin 联动 + 吸顶实底 + 短列表补白（修「上下同一个模块」） ──
 for a in ['fun snapDelta()', 'fun tailNeed()', 'snapshotFlow { tracker.tailNeed() }',
-          'snapshotFlow { listState.isScrollInProgress }', 'listState.animateScrollBy(delta)',
-          'pinFullPx * tracker.collapse()', 'drawBehind {', 'val stuck =',
-          'drawRect(', 'color = bgColor', 'KEY_TAIL', 'tailPx.toDp()',
-          'alpha = (1f - min(1f, sc / (0.8f * h))).coerceIn(0f, 1f)']:
+          'snapshotFlow { listState.isScrollInProgress }',
+          'topInsetPx + inset54Px * tracker.collapse()', 'drawBehind {', 'val stuck =',
+          'drawRect(', 'color = bgColor', 'KEY_TAIL', 'tailPx.toDp()']:
     if a not in pages:
         errs.append('二元吸附/顶部模块硬边界缺 ' + a)
 if 'translationY = max(tracker.slotY(), pin)' not in pages:
     errs.append('分面覆盖层缺 slotY/pin 定位')
 
+# ── v0.1.11：修「突兀」，全部对齐参考的弹簧机制 ──
+motion = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Motion.kt').read_text(encoding='utf-8')
+for a in ['val page = spring<Float>(dampingRatio = 1f, stiffness = 420f)',
+          'val fluid = spring<Float>(dampingRatio = 0.78f, stiffness = 380f)']:
+    if a not in motion:
+        errs.append('TbMotion 弹簧规格缺 ' + a)
+for a in ['Animatable(if (stripVisible) 1f else 0f)', 'stripComposed',
+          'presence.animateTo(if (stripVisible) 1f else 0f, TbMotion.fluid)',
+          'listState.animateScrollBy(delta, TbMotion.page)',
+          'val raw = presence.value.coerceIn(0f, 1f)',
+          'translationY = minus14Px * (1f - raw)',
+          'transformOrigin = TransformOrigin(0.5f, 0f)',
+          'headerRest', 'slot.offset - origin + topInsetPx',
+          '1f - 0.85f * min(1f, sc / (0.8f * h))',
+          'alpha = 0.88f * stuck', 'drawLine(',
+          'if (need != null && need > tailPx) tailPx = need']:
+    if a not in pages:
+        errs.append('自然过渡缺 ' + a)
+# 负空间：0.1.10 的线性/默认动画不许回来
+for dead in ['listState.animateScrollBy(delta)',
+             'alpha = (1f - min(1f, sc / (0.8f * h)))',
+             '((c - 0.4f) / 0.3f)', 'pinFullPx',
+             'if (need != null) tailPx = need']:
+    if dead in pages:
+        errs.append('退回 0.1.10 突兀写法 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.10 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附')
+print('OK · 四模型 / 固定包名 / 0.1.11 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡')
