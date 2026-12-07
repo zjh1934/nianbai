@@ -51,7 +51,7 @@ class MainActivity : ComponentActivity() {
  * 4 Tab：首页 / 调音台 / 播放器 / 更多；右下角独立加号（与坞是兄弟）。
  * 加号短按 → 底部输入 Sheet；长按 380ms → 扇形两项（上＝粘贴去合成，下＝浏览文件导入）。
  * 左上角是下载器同款「主机胶囊」→ 底部 Sheet「切换来源」，切了来源首页下半的任务列表跟着换；
- * 右上角不再放播放器，播放器是第 3 个 Tab 整页铺开。
+ * 右上角常驻「停止 ⇄ 继续」（不是播放器），播放器是第 3 个 Tab 整页铺开。
  *
  * 系统栏：根 Box 背景铺满（画到系统栏后面，符合 edge-to-edge 设计），
  * 交互内容用 statusBarsPadding / navigationBarsPadding / safeDrawing 避开状态栏、
@@ -69,6 +69,7 @@ private fun AppShell() {
     // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse）。
     // 旧版五个 bool 各自为政，短按后立刻长按会叠出两层 scrim。
     var overlay by rememberSaveable { mutableStateOf("") }
+    var stopped by rememberSaveable { mutableStateOf(false) }
 
     fun toast(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -109,7 +110,12 @@ private fun AppShell() {
         Column(Modifier.fillMaxSize()) {
             AppTopBar(
                 scope = scope,
-                onScopeClick = { showOverlay("scope") }
+                onScopeClick = { showOverlay("scope") },
+                stopped = stopped,
+                onToggleStop = {
+                    stopped = !stopped
+                    toast(if (stopped) "已停止 · 空壳：G-3 接真实暂停" else "继续 · 空壳：G-3 接真实续跑")
+                }
             )
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (tab) {

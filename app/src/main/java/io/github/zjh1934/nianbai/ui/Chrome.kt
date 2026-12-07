@@ -115,12 +115,15 @@ fun rememberOrbState(): OrbState = remember { OrbState() }
 /**
  * 顶部条：左上角是**下载器同款主机胶囊**（在线圆点 + 名称 + ⌄，30dp 玻璃胶囊），
  * 点一下弹**底部 Sheet「切换来源」**，不是锚定下拉菜单（下载器 `FluxHostPill` → `HostSwitchSheet` 口径）。
- * 不写「下载」那种多余大标题。右上角不再放播放器：播放器移到第 3 个 Tab，整页铺开。
+ * 不写「下载」那种多余大标题。右上角常驻「停止 ⇄ 继续」键（不是播放器入口；
+ * 播放器在 0.1.7 已移到第 3 个 Tab），四 Tab 都在。
  */
 @Composable
 fun AppTopBar(
     scope: String,
     onScopeClick: () -> Unit,
+    stopped: Boolean,
+    onToggleStop: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -142,6 +145,24 @@ fun AppTopBar(
             Text(scope, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
+        }
+        Spacer(Modifier.weight(1f))
+        // 常驻停止 / 继续：一个状态切换键，与来源胶囊同一行并排。
+        Box(
+            Modifier.height(30.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(1.dp, Blue, CircleShape)
+                .clickable { onToggleStop() }
+                .padding(horizontal = 12.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Glyph(if (stopped) GlyphKind.PLAY else GlyphKind.PAUSE, BlueHi, 14.dp)
+                Spacer(Modifier.width(6.dp))
+                Text(if (stopped) "继续" else "停止", fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = BlueHi)
+            }
         }
     }
 }

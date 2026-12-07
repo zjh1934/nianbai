@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 8' not in g:
-    errs.append('versionCode 未递增到 8')
+if 'versionCode = 9' not in g:
+    errs.append('versionCode 未递增到 9')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.7':
-    errs.append('版本号不是 0.1.7')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.8':
+    errs.append('版本号不是 0.1.8')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -91,6 +91,22 @@ theme = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Theme.kt').read_
 if 'TRASH' not in theme:
     errs.append('图标枚举缺 TRASH')
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
+# 统一实时预览卡（12-08：套 A 四案作废，四种来源共用 B1v4 骨架）
+for a in ['fun RealtimePreviewCard(', 'BOOK_TITLE_SP', 'CHAPTER_SP',
+          'verticalScroll(scroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
+          'GRID_COLS = 10', 'TILE_AREA_H']:
+    if a not in pages:
+        errs.append('统一预览卡缺 ' + a)
+for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
+             '271', '5031', '5%', '文字预览', '首 2 字']:
+    if dead in pages:
+        errs.append('统一预览卡残留旧元素/未定设计 ' + dead)
+if 'if (isBook)' not in pages or '"《雪落山河》" else scope' not in pages:
+    errs.append('四种来源没共用同一张卡')
+if 'stopped' not in main or 'onToggleStop' not in main:
+    errs.append('右上停止 / 继续键没接进壳层')
+if 'onToggleStop' not in chrome or 'if (stopped) "继续" else "停止"' not in chrome:
+    errs.append('顶栏缺常驻停止 / 继续键')
 if '念一段' in pages:
     errs.append('首页卡片还留着旧标题')
 # 画圈部分：首页「＋粘贴朗读」卡 + 「当前来源」说明卡
@@ -163,4 +179,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.7 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA')
+print('OK · 四模型 / 固定包名 / 0.1.8 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡')
