@@ -34,7 +34,20 @@ jobs:
         run: python3 scripts/check_contracts.py
 
       - name: 真编译 assembleDebug
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set +e
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" != "0" ]; then
+            ERRS=$(grep -n -E '^e: |error:|FAILURE:|Unresolved reference|None of the following|Type mismatch|What went wrong|^\* Try:' /tmp/gradle.log | head -40)
+            if [ -z "$ERRS" ]; then ERRS=$(tail -40 /tmp/gradle.log); fi
+            printf '%s\n' "$ERRS" | while IFS= read -r line; do
+              echo "::error title=Gradle::$line"
+            done
+            echo "===== gradle.log 尾部 ====="
+            tail -80 /tmp/gradle.log
+          fi
+          exit "$CODE"
 
       - name: 安装包改名
         run: |
