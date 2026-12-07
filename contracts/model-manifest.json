@@ -1,0 +1,62 @@
+{
+  "project": "念白",
+  "note": "从考古仓提取的模型真值；只取文件名/尺寸/校验/模式语义，不取实现。上游当前状态待 G-2 复核。",
+  "source_archive": "tingben/contracts/model-manifest.json @ v1.1.84",
+  "runtime_policy": "只加载共用底座 + 当前启用的一份 talker 主文件；模式由 qt_init 从 GGUF 读出的 model_type 决定。voice_design 用 instruct、custom_voice 用 speaker、base 用参考音频。没有文本模型。",
+  "synthesis_ready_modes": [
+    "voice_design",
+    "custom_voice",
+    "base"
+  ],
+  "models": [
+    {
+      "slot": "tts_tokenizer",
+      "role": "共用底座：12Hz 码 ↔ 24kHz 波形，三种模式共用一份",
+      "file": "qwen-tokenizer-12hz-Q8_0.gguf",
+      "repo": "Serveurperso/Qwen3-TTS-GGUF",
+      "links": [
+        "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-tokenizer-12hz-Q8_0.gguf",
+        "https://hf-mirror.com/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-tokenizer-12hz-Q8_0.gguf"
+      ],
+      "size_bytes": 291150624,
+      "sha256": "1883beeed99348fc35e23dd225e9082f93f6f8c109330a33d935baa8acdbfd94"
+    },
+    {
+      "slot": "tts_talker_voice_design",
+      "role": "模式主文件：自然语言描述造音色，instruct 必填",
+      "file": "qwen-talker-1.7b-voicedesign-Q8_0.gguf",
+      "repo": "Serveurperso/Qwen3-TTS-GGUF",
+      "links": [
+        "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-voicedesign-Q8_0.gguf",
+        "https://hf-mirror.com/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-voicedesign-Q8_0.gguf"
+      ],
+      "size_bytes": 2042833824,
+      "sha256": null
+    },
+    {
+      "slot": "tts_talker_custom_voice",
+      "role": "模式主文件：speaker 预设音色编号 + 风格指令",
+      "file": "qwen-talker-1.7b-customvoice-Q8_0.gguf",
+      "repo": "Serveurperso/Qwen3-TTS-GGUF",
+      "links": [
+        "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-customvoice-Q8_0.gguf",
+        "https://hf-mirror.com/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-customvoice-Q8_0.gguf"
+      ],
+      "size_bytes": null,
+      "sha256": null
+    },
+    {
+      "slot": "tts_talker_base",
+      "role": "模式主文件：参考音频克隆，拒绝 instruct",
+      "file": "qwen-talker-1.7b-base-Q8_0.gguf",
+      "repo": "Serveurperso/Qwen3-TTS-GGUF",
+      "links": [
+        "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-base-Q8_0.gguf",
+        "https://hf-mirror.com/Serveurperso/Qwen3-TTS-GGUF/resolve/main/qwen-talker-1.7b-base-Q8_0.gguf"
+      ],
+      "size_bytes": null,
+      "sha256": null
+    }
+  ],
+  "mode_rules_source": "考古仓 app/src/main/cpp/qwen.h；第三方 GGUF 仓库 README 把 base/customvoice 用途写反了，不采用"
+}

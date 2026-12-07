@@ -1,0 +1,16 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  skeleton:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 契约自检（G-0 骨架）
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          m = json.loads(pathlib.Path('contracts/model-manifest.json').read_text())
+          assert len(m['models']) == 4, '四文件契约'
+          assert m['models'][0]['sha256'].startswith('1883beee'), '底座校验值'
+          print('contract OK', [x['file'] for x in m['models']])
+          PY
