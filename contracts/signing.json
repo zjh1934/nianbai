@@ -1,5 +1,5 @@
 {
-  "note": "固定签名契约。私钥与密码只在 GitHub Secrets，绝不进仓库；证书指纹公开无害，CI 用它做覆盖安装守门。",
+  "note": "固定签名契约。私钥与密码只在 GitHub Secrets，不进仓库；证书指纹公开无害，CI 用它做覆盖安装守门。",
   "application_id": "io.github.zjh1934.nianbai",
   "application_id_frozen_from": "0.1.0",
   "keystore_secret": "NIANBAI_KEYSTORE_B64",

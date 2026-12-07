@@ -12,7 +12,7 @@ val appVersion = rootProject.file("version.txt").readText().trim()
 // 固定签名：CI 从 GitHub Secret 解码同一把 keystore 注入环境变量。
 // 不写死密码、不把私钥放进仓库；缺任一项都不建 signingConfig（本地会落到
 // 默认 debug 签名），由 CI 的「签名证书固定校验」拿 apksigner 实查拦住，
-// 绝不把随机 debug 签名的包发出去 —— 那会让用户每次升级都得卸载重装。
+// 随机 debug 签名的包会让用户每次升级都卸载重装。
 val ksFile = System.getenv("NIANBAI_KEYSTORE")?.let { rootProject.file(it) }
 val storePass = System.getenv("NIANBAI_STORE_PASSWORD")
 val keyPass = System.getenv("NIANBAI_KEY_PASSWORD")
@@ -27,7 +27,7 @@ android {
         applicationId = appId
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
+        versionCode = 4
         versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a") }
     }

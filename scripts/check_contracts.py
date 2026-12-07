@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 3' not in g:
-    errs.append('versionCode 未递增到 3')
+if 'versionCode = 4' not in g:
+    errs.append('versionCode 未递增到 4')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.2':
-    errs.append('版本号不是 0.1.2')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.3':
+    errs.append('版本号不是 0.1.3')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
@@ -47,6 +47,13 @@ for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
 chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
 if 'safeDrawingPadding' not in main:
     errs.append('主内容缺 safeDrawingPadding（Android 15+ 系统栏适配）')
+# 覆盖层单一互斥（举一反三：旧版五个 bool 会叠 scrim）
+if 'fun showOverlay' not in main or 'overlay == "compose"' not in main:
+    errs.append('覆盖层退回各自为政的多 bool')
+for dead in ['scopeSheetOpen', 'sheetOpen', 'playerOpen', 'browseOpen']:
+    if dead in main:
+        errs.append('出现旧覆盖层 bool ' + dead)
+
 if 'enableEdgeToEdge' not in main:
     errs.append('缺 enableEdgeToEdge')
 if 'navigationBarsPadding' not in chrome:
@@ -55,6 +62,20 @@ if 'DropdownMenu' in chrome:
     errs.append('左上角又退回锚定下拉菜单了')
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')
+# ── 覆盖层架构：照 FluxDown 源码 ──
+for a in ['localToRoot', 'fun hitTest', 'itemRects', 'try {', '} finally {', 'Layout(']:
+    if a not in chrome:
+        errs.append('扇形层缺 FluxOrb 同构锚点 ' + a)
+for a in ['padding(bottom = 152.dp)', 'lowEdge', 'nearEdge', 'state.hot =']:
+    if a in chrome and '旧版' not in a:
+        errs.append('扇形层出现硬编码坐标/旧字段 ' + a)
+for a in ['verticalScroll', 'draggable(', 'key(generation)', 'showDiscard',
+          'heightIn', 'statusBarsPadding', 'imePadding']:
+    if a not in chrome:
+        errs.append('短按 Sheet 缺 FluxSheet 同构锚点 ' + a)
+if 'clearAndSetSemantics' not in chrome:
+    errs.append('扇形遮罩缺读屏语义隔离')
+
 if 'withTimeoutOrNull(380L)' not in chrome:
     errs.append('球长按 380ms 被改')
 if 'padding(end = 70.dp)' not in chrome:
@@ -63,4 +84,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.2 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名')
+print('OK · 四模型 / 固定包名 / 0.1.3 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构')

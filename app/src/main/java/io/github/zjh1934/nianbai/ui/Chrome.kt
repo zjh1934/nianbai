@@ -1,13 +1,19 @@
 package io.github.zjh1934.nianbai.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,42 +24,89 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 球与扇形层共享的状态。 */
+/** 扇形动作：按从下到上排列，第 0 项最靠近球（照 FluxOrbAction 口径）。 */
+data class OrbAction(val kind: GlyphKind, val label: String)
+
+/**
+ * 球与扇形层共享的状态。照 FluxOrbState：球的**根坐标矩形**、扇形层原点、
+ * 每项的命中矩形都由布局阶段写入；命中判定用 Rect.contains，不是靠 y 阈值猜。
+ */
 class OrbState {
-    var fanOpen by mutableStateOf(false)
-    var hot by mutableStateOf(-1)
+    var fanOpen: Boolean by mutableStateOf(false)
+        internal set
+    var hotIndex: Int by mutableIntStateOf(-1)
+        internal set
+    internal var orbRect: Rect by mutableStateOf(Rect.Zero)
+    internal var actions: List<OrbAction> by mutableStateOf(emptyList())
+    internal var layerOrigin: Offset = Offset.Zero
+    internal var itemRects: List<Rect> = emptyList()
+
+    internal fun hitTest(root: Offset): Int {
+        for (i in itemRects.indices) if (itemRects[i].contains(root)) return i
+        return -1
+    }
 }
 
 @Composable
@@ -286,128 +339,259 @@ fun BottomChrome(
                 }
             }
         }
-        Orb(Modifier.align(Alignment.CenterEnd), orb, onOrbClick, onOrbAction)
+        // 从下到上：第 0 项最靠近球 = 浏览文件；第 1 项在上 = 粘贴去合成。
+        val orbActions = listOf(
+            OrbAction(GlyphKind.FILE, "浏览文件 · 导入电子书"),
+            OrbAction(GlyphKind.CLIPBOARD, "粘贴去合成")
+        )
+        Orb(Modifier.align(Alignment.CenterEnd), orb, orbActions, onOrbClick, onOrbAction)
     }
 }
 
 /**
- * 新建球：短按 = 底部 Sheet；长按 380ms = 扇形两项。
- * 扇形**从下到上**排列，第 0 项最靠近球（照 FluxDown 的 DockGeometry 口径）：
- *   下面 = 浏览文件导入电子书，上面 = 直接拿剪贴板文本去合成。
- * 手指滑过命中项 tick，在项上松手 confirm，落空收起。
+ * 新建球：短按 = 底部 Sheet；按住 380ms = 扇形展开（FluxOrb 同构）。
+ *
+ * 与旧版的关键差别：
+ * - 命中用 `LayoutCoordinates.localToRoot` 转成根坐标，再和扇形层布局阶段写下的
+ *   `itemRects` 做 `Rect.contains` 判定（x/y 都管）；旧版只拿球局部 y 和两个硬编码阈值猜，
+ *   一旦三键导航 / 键盘把球顶上去，画出来的项和判据就对不上。
+ * - 扇形项位置由自定义 `Layout` 按 `orbRect` 实算（右缘对齐球右缘、球上方 14dp 起、间距 60dp），
+ *   旧版是 `padding(bottom = 92/152)` 拍脑袋常数，与球没有坐标关联。
+ * - `try/finally` 保证手势被取消时也一定收起扇形（旧版会卡在展开态）。
+ * - 球体按压缩放 / 展开放大 / `+` 旋转 135°、遮罩吞事件、读屏 customActions。
  */
 @Composable
 private fun Orb(
     modifier: Modifier,
     state: OrbState,
+    actions: List<OrbAction>,
     onClick: () -> Unit,
     onAction: (Int) -> Unit,
 ) {
     val haptics = LocalHapticFeedback.current
-    val density = LocalDensity.current
+    val onClickState = rememberUpdatedState(onClick)
+    val onActionState = rememberUpdatedState(onAction)
+    val coords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val fanEnabled = actions.isNotEmpty()
+    SideEffect { state.actions = actions }
+    var pressed by remember { mutableStateOf(false) }
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMedium),
+        label = "orbPress"
+    )
+    val openScale by animateFloatAsState(
+        targetValue = if (state.fanOpen) 1.06f else 1f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "orbOpen"
+    )
+    val rotation by animateFloatAsState(
+        targetValue = if (state.fanOpen) 135f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "orbRotate"
+    )
+
     Box(
         modifier.size(62.dp)
+            .onGloballyPositioned {
+                coords[0] = it
+                state.orbRect = it.boundsInRoot()
+            }
+            .semantics {
+                role = Role.Button
+                this.contentDescription = "新建：点按输入，长按展开两个入口"
+                onClick { onClickState.value(); true }
+                if (fanEnabled) {
+                    customActions = actions.mapIndexed { i, a ->
+                        CustomAccessibilityAction(a.label) { onActionState.value(i); true }
+                    }
+                }
+            }
+            .graphicsLayer {
+                val sc = pressScale * openScale
+                scaleX = sc; scaleY = sc
+            }
             .clip(CircleShape)
             .background(Blue)
             .border(0.5.dp, Color.White.copy(alpha = 0.22f), CircleShape)
-            .pointerInput(Unit) {
+            .pointerInput(fanEnabled) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    var up: PointerInputChange? = null
-                    var held = true
-                    withTimeoutOrNull(380L) {
-                        up = waitForUpOrCancellation()
-                        held = false
-                    }
-                    if (!held) {
-                        up?.let {
-                            it.consume()
-                            onClick()
+                    pressed = true
+                    try {
+                        if (!fanEnabled) {
+                            val up = waitForUpOrCancellation()
+                            if (up != null) { up.consume(); onClickState.value() }
+                            return@awaitEachGesture
                         }
-                        return@awaitEachGesture
-                    }
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    state.fanOpen = true
-                    state.hot = -1
-                    val lowEdge = with(density) { (-70).dp.toPx() }
-                    val nearEdge = with(density) { (-14).dp.toPx() }
-                    while (true) {
-                        val event = awaitPointerEvent()
-                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
-                        val y = change.position.y
-                        val idx = when {
-                            y < lowEdge -> 1   // 上面：粘贴去合成
-                            y < nearEdge -> 0  // 下面：浏览文件
-                            else -> -1
+                        var up: PointerInputChange? = null
+                        var held = true
+                        withTimeoutOrNull(380L) {
+                            up = waitForUpOrCancellation()
+                            held = false
                         }
-                        if (idx != state.hot) {
-                            state.hot = idx
-                            if (idx >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        if (!held) {
+                            up?.let { it.consume(); onClickState.value() }
+                            return@awaitEachGesture
                         }
-                        change.consume()
-                        if (!change.pressed) {
-                            if (idx >= 0) {
-                                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                                onAction(idx)
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        state.hotIndex = -1
+                        state.fanOpen = true
+                        while (true) {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                            val root = coords[0]?.takeIf { it.isAttached }?.localToRoot(change.position)
+                            val hot = if (root == null) -1 else state.hitTest(root)
+                            if (hot != state.hotIndex) {
+                                state.hotIndex = hot
+                                if (hot >= 0) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            break
+                            change.consume()
+                            if (!change.pressed) {
+                                if (hot >= 0) {
+                                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    onActionState.value(hot)
+                                }
+                                break
+                            }
                         }
+                    } finally {
+                        // 旧版没有 finally：手势被系统打断时扇形会永远卡在展开态。
+                        pressed = false
+                        state.fanOpen = false
+                        state.hotIndex = -1
                     }
-                    state.fanOpen = false
-                    state.hot = -1
                 }
             },
         contentAlignment = Alignment.Center
     ) {
-        Glyph(GlyphKind.PLUS, Color.White, 24.dp)
+        Box(
+            Modifier.size(24.dp).graphicsLayer { rotationZ = rotation },
+            contentAlignment = Alignment.Center
+        ) {
+            Glyph(GlyphKind.PLUS, Color.White, 24.dp)
+        }
     }
 }
 
-/** 扇形层必须放在应用最上层（所有页面之后）。 */
+/**
+ * 扇形层：必须放在应用最上层。**不套 navigationBarsPadding** ——
+ * 位置完全由球的根坐标决定，加 padding 会让画出来的项和手势判据脱钩（旧版真 bug）。
+ */
 @Composable
 fun OrbFanLayer(state: OrbState, modifier: Modifier = Modifier) {
-    AnimatedVisibility(
-        visible = state.fanOpen,
-        enter = slideInVertically { it / 3 },
-        exit = slideOutVertically { it / 3 },
-        modifier = modifier
+    // 退出动画期间仍组合（照 FluxOrbFanLayer 的 composed），松手瞬间不硬闪。
+    var composed by remember { mutableStateOf(false) }
+    LaunchedEffect(state.fanOpen) {
+        if (state.fanOpen) composed = true
+        else { delay(200L); composed = false }
+    }
+    if (!composed) return              // 未展开时完全不占组合
+    val scrim by animateFloatAsState(
+        targetValue = if (state.fanOpen) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessLow),
+        label = "fanScrim"
+    )
+    val actions = state.actions
+    Box(
+        modifier.fillMaxSize()
+            .onGloballyPositioned { state.layerOrigin = it.positionInRoot() }
+            .clearAndSetSemantics { }
     ) {
+        // 遮罩吞掉所有指针事件，防止穿透点到下层页面（旧版没有，能点穿）。
         Box(
-            Modifier.fillMaxSize().navigationBarsPadding()
-        ) {
-            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.18f)))
-            FanItem(
-                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 152.dp),
-                "粘贴去合成", GlyphKind.CLIPBOARD, state.hot == 1
-            )
-            FanItem(
-                Modifier.align(Alignment.BottomEnd).padding(end = 16.dp, bottom = 92.dp),
-                "浏览文件 · 导入电子书", GlyphKind.FILE, state.hot == 0
-            )
+            Modifier.fillMaxSize()
+                .graphicsLayer { alpha = scrim.coerceIn(0f, 1f) }
+                .background(Color.Black.copy(alpha = 0.22f))
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    }
+                }
+        )
+        Layout(
+            content = {
+                actions.forEachIndexed { i, a ->
+                    FanItem(index = i, action = a, hot = state.hotIndex == i, open = state.fanOpen)
+                }
+            },
+            modifier = Modifier.fillMaxSize()
+        ) { measurables, constraints ->
+            val h = 52.dp.roundToPx()
+            val spacing = 60.dp.roundToPx()
+            val above = 14.dp.roundToPx()
+            val orb = state.orbRect
+            val origin = state.layerOrigin
+            val placeables = measurables.map {
+                it.measure(Constraints(minHeight = h, maxHeight = h, maxWidth = constraints.maxWidth))
+            }
+            layout(constraints.maxWidth, constraints.maxHeight) {
+                val rects = ArrayList<Rect>(placeables.size)
+                placeables.forEachIndexed { i, p ->
+                    val x = (orb.right - origin.x - p.width).toInt()
+                    val y = (orb.top - origin.y - above - i * spacing - h).toInt()
+                    p.place(x, y)
+                    rects.add(Rect(Offset(x + origin.x, y + origin.y),
+                        Size(p.width.toFloat(), h.toFloat())))
+                }
+                state.itemRects = rects
+            }
         }
     }
 }
 
 @Composable
-private fun FanItem(modifier: Modifier, label: String, kind: GlyphKind, hot: Boolean) {
+private fun FanItem(index: Int, action: OrbAction, hot: Boolean, open: Boolean) {
+    // 每项各自弹簧入场 + 30ms 错峰（旧版是整个层一起 slideIn）。
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(30L * index)
+        shown = true
+    }
+    val enter by animateFloatAsState(
+        targetValue = if (shown && open) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "fanItem"
+    )
     Row(
-        modifier.height(52.dp)
+        Modifier.height(52.dp)
+            .graphicsLayer {
+                val e = enter.coerceIn(0f, 1f)
+                alpha = e
+                translationY = (60 + 30 * index).dp.toPx() * (1f - e)
+                val sc = 0.5f + 0.5f * e
+                scaleX = sc; scaleY = sc
+            }
             .clip(RoundedCornerShape(26.dp))
             .background(if (hot) BlueLo else MaterialTheme.colorScheme.surface)
             .border(0.5.dp, if (hot) Blue else Hair, RoundedCornerShape(26.dp))
-            .padding(horizontal = 18.dp),
+            .padding(start = 8.dp, end = 18.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Glyph(kind, if (hot) BlueHi else Muted, 20.dp)
+        Box(
+            Modifier.size(36.dp).clip(CircleShape)
+                .background(if (hot) Blue else MaterialTheme.colorScheme.background),
+            contentAlignment = Alignment.Center
+        ) {
+            Glyph(action.kind, if (hot) Color.White else Muted, 20.dp)
+        }
         Spacer(Modifier.width(10.dp))
         Text(
-            label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            action.label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
             color = if (hot) BlueHi else MaterialTheme.colorScheme.onSurface
         )
     }
 }
 
-/** 短按球弹出的底部输入页：输入框 + 一键粘贴 + 清除 + 合成（空壳占位）。 */
+/**
+ * 短按球弹出的输入页 —— 照 `FluxSheet(detent = Full)` + `NewDownloadSheet` 的结构：
+ * 把手区（可下拉关闭）→ Header（标题 + 副标题 + X）→ 可滚正文（输入框 + 提示）→ **吸底 Footer**（主按钮）。
+ *
+ * 旧版是一张贴底 wrap 小卡：没有 X、把手不能拖、按钮和输入框挤在一起不滚动、
+ * 点遮罩直接丢草稿、关了再开还留着上次的字、没有状态栏内缩。
+ */
 @Composable
 fun ComposeSheet(
     open: Boolean,
@@ -415,87 +599,193 @@ fun ComposeSheet(
     onToast: (String) -> Unit,
     prefill: String = "",
 ) {
-    var text by remember { mutableStateOf("") }
-    androidx.compose.runtime.LaunchedEffect(prefill) {
-        if (prefill.isNotBlank()) text = prefill
+    var generation by remember { mutableIntStateOf(0) }
+    var wasOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(open) {
+        if (open && !wasOpen) generation++
+        wasOpen = open
     }
     AnimatedVisibility(
         visible = open,
         enter = slideInVertically { it },
         exit = slideOutVertically { it }
     ) {
-        Box(Modifier.fillMaxSize()) {
-            Box(
-                Modifier.fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.28f))
-                    .clickable { onClose() }
-            )
+        // 每次从关闭到打开都重建一份表单（照 OpenTracker + key(generation)）。
+        key(generation) {
+            ComposeSheetBody(onClose = onClose, onToast = onToast, prefill = prefill)
+        }
+    }
+}
+
+@Composable
+private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, prefill: String) {
+    var text by remember { mutableStateOf(prefill) }
+    var showDiscard by remember { mutableStateOf(false) }
+    val clipboard = LocalClipboardManager.current
+    val density = LocalDensity.current
+    val dismissPx = with(density) { 90.dp.toPx() }
+    val rawDrag = remember { mutableFloatStateOf(0f) }
+    val dragState = rememberDraggableState { rawDrag.floatValue += it }
+
+    fun requestClose() {
+        if (text.isBlank()) onClose() else showDiscard = true
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // 遮罩：吞事件，点一下请求关闭（有草稿先问）。
+        Box(
+            Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.32f))
+                .clickable { requestClose() }
+        )
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.92f)
+                .statusBarsPadding()
+                .navigationBarsPadding().imePadding()
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .offset { IntOffset(0, rawDrag.floatValue.coerceAtLeast(0f).toInt()) }
+        ) {
+            // ── 把手 + Header：整体可拖动 ──
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
-                    // 键盘弹出时输入框跟着上移，不被盖住；底部避开三键导航
-                    .navigationBarsPadding().imePadding()
-                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(20.dp)
+                Modifier.draggable(
+                    state = dragState,
+                    orientation = Orientation.Vertical,
+                    onDragStopped = {
+                        if (rawDrag.floatValue > dismissPx) requestClose()
+                        rawDrag.floatValue = 0f
+                    }
+                )
             ) {
                 Box(
-                    Modifier.width(36.dp).height(4.dp)
-                        .clip(CircleShape).background(Hair)
-                        .align(Alignment.CenterHorizontally)
-                )
-                Spacer(Modifier.height(16.dp))
+                    Modifier.fillMaxWidth().height(24.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Hair))
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("念一段", fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface)
+                        Spacer(Modifier.height(2.dp))
+                        Text("粘贴或输入正文；一行或多段都可以", fontSize = 12.sp, color = Muted)
+                    }
+                    Box(
+                        Modifier.size(36.dp).clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.background)
+                            .border(0.5.dp, Hair, CircleShape)
+                            .clickable { requestClose() },
+                        contentAlignment = Alignment.Center
+                    ) { Text("×", fontSize = 20.sp, color = Muted) }
+                }
+            }
+            // ── 可滚正文 ──
+            Column(
+                Modifier.weight(1f).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp)
+            ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("念一段", fontSize = 18.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.weight(1f))
+                    Text("正文", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     Text("${text.length} 字", fontSize = 12.sp, color = Muted)
                 }
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(8.dp))
                 Box(
-                    Modifier.fillMaxWidth().height(180.dp)
+                    Modifier.fillMaxWidth().heightIn(min = 180.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(MaterialTheme.colorScheme.background)
-                        .border(1.dp, Hair, RoundedCornerShape(16.dp))
+                        .border(1.dp, if (text.isEmpty()) Hair else Blue.copy(alpha = 0.5f),
+                            RoundedCornerShape(16.dp))
                 ) {
                     BasicTextField(
                         value = text,
                         onValueChange = { text = it },
-                        modifier = Modifier.fillMaxSize().padding(14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(14.dp),
                         textStyle = TextStyle(fontSize = 15.sp,
                             color = MaterialTheme.colorScheme.onSurface),
                         decorationBox = { inner ->
-                            Box(Modifier.fillMaxSize()) {
-                                if (text.isEmpty()) {
-                                    Text("粘贴或输入要念的正文", fontSize = 15.sp, color = Muted)
-                                }
+                            Box(Modifier.fillMaxWidth()) {
+                                if (text.isEmpty()) Text("粘贴或输入要念的正文",
+                                    fontSize = 15.sp, color = Muted)
                                 inner()
                             }
                         }
                     )
                 }
-                Spacer(Modifier.height(14.dp))
-                val clipboard = LocalClipboardManager.current
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    SmallPill("粘贴") {
+                Spacer(Modifier.height(10.dp))
+                Text("空壳阶段不接合成；G-2 接 Qwen 引擎后这里会把文字念出来。",
+                    fontSize = 12.sp, color = Muted)
+                Spacer(Modifier.height(16.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    SmallPill("粘贴剪贴板") {
                         val got = clipboard.getText()?.text.orEmpty()
-                        if (got.isNotBlank()) text = got else onToast("剪贴板里没有文字")
+                        if (got.isNotBlank()) {
+                            text = if (text.isBlank()) got else text + "\n" + got
+                            onToast("已粘贴 ${got.length} 字")
+                        } else onToast("剪贴板里没有文字")
                     }
-                    Spacer(Modifier.width(8.dp))
-                    SmallPill("清除") { text = "" }
-                    Spacer(Modifier.weight(1f))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(20.dp))
-                            .background(Blue)
-                            .clickable {
-                                onToast(if (text.isBlank()) "先放点文字进来" else "空壳：合成能力在 G-2 接入")
-                            }
-                            .padding(horizontal = 24.dp, vertical = 11.dp)
-                    ) {
-                        Text("合成", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            color = Color.White)
+                    SmallPill("清空") { text = "" }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+            // ── 吸底 Footer：顶发丝线，不随正文滚走（旧版没有） ──
+            Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("改动不会自动保存", fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
+                Box(
+                    Modifier.clip(RoundedCornerShape(24.dp))
+                        .background(Blue)
+                        .clickable {
+                            onToast(if (text.isBlank()) "先放点文字进来" else "空壳：合成能力在 G-2 接入")
+                        }
+                        .padding(horizontal = 28.dp, vertical = 12.dp)
+                ) {
+                    Text("合成", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                        color = Color.White)
+                }
+            }
+        }
+        // ── 草稿保护：有字时点 X / 遮罩 / 下拉先问 ──
+        if (showDiscard) {
+            Box(
+                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
+                    .clickable { showDiscard = false },
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 32.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(0.5.dp, Hair, RoundedCornerShape(20.dp))
+                        .padding(20.dp)
+                ) {
+                    Text("改动还没保存", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(8.dp))
+                    Text("离开会丢掉这次输入的 ${text.length} 字。", fontSize = 13.sp, color = Muted)
+                    Spacer(Modifier.height(18.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .background(MaterialTheme.colorScheme.background)
+                            .clickable { showDiscard = false }
+                            .padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                            Text("继续编辑", fontSize = 13.sp, color = Muted)
+                        }
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
+                            .background(BlueLo)
+                            .clickable { showDiscard = false; onClose() }
+                            .padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
+                            Text("丢弃", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BlueHi)
+                        }
                     }
                 }
-                Spacer(Modifier.height(8.dp))
             }
         }
     }
