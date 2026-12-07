@@ -640,7 +640,7 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
     val dragState = rememberDraggableState { rawDrag.floatValue += it }
 
     Column(
-        Modifier.fillMaxWidth()
+        Modifier.fillMaxWidth().fillMaxHeight(0.75f)
             .navigationBarsPadding().imePadding()
             .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
             .background(MaterialTheme.colorScheme.surface)
@@ -664,7 +664,7 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
                 Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("念一段", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                Text("粘贴朗读", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                 Box(
                     Modifier.size(36.dp).clip(CircleShape)
@@ -677,7 +677,7 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
         }
         // 输入框：无 label、无字数、无说明文字
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 180.dp)
+            Modifier.weight(1f).fillMaxWidth()
                 .padding(horizontal = 16.dp)
                 .clip(RoundedCornerShape(16.dp))
                 .background(MaterialTheme.colorScheme.background)
@@ -687,7 +687,7 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
             BasicTextField(
                 value = text,
                 onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(14.dp),
+                modifier = Modifier.fillMaxSize().padding(14.dp),
                 textStyle = TextStyle(fontSize = 15.sp,
                     color = MaterialTheme.colorScheme.onSurface),
                 decorationBox = { inner ->
@@ -699,21 +699,21 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
             )
         }
         Spacer(Modifier.height(16.dp))
-        // 吸底操作行：粘贴 / 清空 / 合成，三个按钮一行
+        // 吸底操作行：粘贴图标 / 删除图标 / 合成
         Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
         Row(
             Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            SmallPill("粘贴") {
+            IconAction(GlyphKind.CLIPBOARD, "粘贴") {
                 val got = clipboard.getText()?.text.orEmpty()
                 if (got.isNotBlank()) {
                     text = if (text.isBlank()) got else text + "\n" + got
                     onToast("已粘贴 ${got.length} 字")
                 } else onToast("剪贴板里没有文字")
             }
-            SmallPill("清空") { text = "" }
+            IconAction(GlyphKind.TRASH, "清空") { text = "" }
             Spacer(Modifier.weight(1f))
             Box(
                 Modifier.clip(RoundedCornerShape(24.dp))
@@ -727,6 +727,24 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
                     color = Color.White)
             }
         }
+    }
+}
+
+/** 圆形图标按钮：48dp 触达、读屏带名称。底部操作行用。 */
+@Composable
+private fun IconAction(kind: GlyphKind, description: String, onClick: () -> Unit) {
+    Box(
+        Modifier.size(48.dp)
+            .clip(CircleShape)
+            .background(BlueLo)
+            .semantics {
+                role = Role.Button
+                contentDescription = description
+            }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Glyph(kind, BlueHi, 20.dp)
     }
 }
 

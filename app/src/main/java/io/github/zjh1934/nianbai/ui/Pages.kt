@@ -124,7 +124,7 @@ fun HomePage(
         ) {
             Glyph(GlyphKind.PLUS, Blue, 18.dp)
             Spacer(Modifier.width(8.dp))
-            Text("念一段", fontSize = 14.sp, fontWeight = FontWeight.Medium,
+            Text("粘贴朗读", fontSize = 14.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
             Box(
                 Modifier.clip(RoundedCornerShape(14.dp)).background(BlueLo)
