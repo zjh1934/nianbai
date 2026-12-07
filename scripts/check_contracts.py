@@ -63,6 +63,14 @@ feed = (root / 'scripts/publish_feed.py').read_text(encoding='utf-8')
 for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 'purge.jsdelivr.net']:
     if a not in feed:
         errs.append('订阅源脚本缺 ' + a)
+for line in feed.splitlines():
+    if line.startswith('FEED_URL =') or line.startswith('APK_CDN ='):
+        if '@main' in line:
+            errs.append('订阅链接用了 @main 分支缓存写法')
+if 'f"{DIST}@main"' not in feed:
+    errs.append('purge 少了 @main 旧路径')
+if '订阅源自检' not in feed:
+    errs.append('发版后缺订阅源指向本版的自检')
 if '同步订阅源' not in ci or 'NIANBAI_DIST_PAT' not in ci:
     errs.append('CI 缺发版后同步订阅源')
 # 短按 Sheet 极简（用户点名删掉的文案）

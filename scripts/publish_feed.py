@@ -22,8 +22,8 @@ PAT = os.environ.get("DIST_PAT") or os.environ.get("GH_PAT") or ""
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VER = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 APK_NAME = f"nianbai-v{VER}.apk"
-FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
-APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME}"
+FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"
+APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"
 RELEASE_APK = (
     f"https://github.com/{OWNER}/{SRC}/releases/download/v{VER}/{APK_NAME}"
 )
@@ -89,8 +89,19 @@ def ensure_repo():
 def main():
     if not PAT:
         raise SystemExit("缺 DIST_PAT")
-    raw = download_apk()
-    ensure_repo()
+    atom_only = os.environ.get("ATOM_ONLY") == "1"
+    if atom_only:
+        st, tree = api("GET", f"/repos/{OWNER}/{DIST}/git/trees/main?recursive=1")
+        hit = next((i for i in tree.get("tree", []) if i.get("path") == APK_NAME), None)
+        if st != 200 or not hit:
+            raise SystemExit(f"ATOM_ONLY 模式找不到本版 APK {st} {hit}")
+        size = hit["size"]
+        raw = None
+        print(f"ATOM_ONLY：复用分发仓现有 {APK_NAME}（{size} B）")
+    else:
+        raw = download_apk()
+        size = len(raw)
+        ensure_repo()
 
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     atom = f'''<?xml version="1.0" encoding="UTF-8"?>
@@ -104,9 +115,9 @@ def main():
     <title>念白 v{VER}</title>
     <id>https://github.com/{OWNER}/{SRC}/releases/tag/v{VER}</id>
     <link rel="alternate" type="text/html" href="https://github.com/{OWNER}/{SRC}/releases/tag/v{VER}"/>
-    <link rel="enclosure" type="application/vnd.android.package-archive" length="{len(raw)}" href="{APK_CDN}"/>
+    <link rel="enclosure" type="application/vnd.android.package-archive" length="{size}" href="{APK_CDN}"/>
     <updated>{now}</updated>
-    <summary>念白 v{VER} · {APK_NAME} · {len(raw)} 字节。</summary>
+    <summary>念白 v{VER} · {APK_NAME} · {size} 字节。</summary>
     <content type="text">{html.escape('念白 v' + VER + ' 最新安装包')}</content>
   </entry>
 </feed>
@@ -149,8 +160,9 @@ def main():
          "sha": blob(readme.encode("utf-8"))},
         {"path": "updates.atom", "mode": "100644", "type": "blob",
          "sha": blob(atom.encode("utf-8"))},
-        {"path": APK_NAME, "mode": "100644", "type": "blob", "sha": blob(raw)},
     ]
+    if raw is not None:
+        entries.append({"path": APK_NAME, "mode": "100644", "type": "blob", "sha": blob(raw)})
     st, new_tree = api("POST", f"/repos/{OWNER}/{DIST}/git/trees",
                        {"base_tree": base_tree, "tree": entries})
     if st not in (200, 201):
@@ -167,21 +179,39 @@ def main():
     if st != 200:
         raise SystemExit(f"更新 main 失败 {st} {out}")
 
-    # 刷新 jsdelivr 缓存（atom 与 APK 都要）
-    for rel in ("updates.atom", APK_NAME):
+    # 刷新 jsdelivr 缓存：@main 分支写法有 12h 长缓存，无版本写法解析到最新 commit。
+    # 两种形式都 purge，并带随机参数自检订阅链接是否已指向本版。
+    for form in (f"{DIST}@main", DIST):
+        for rel in ("updates.atom", APK_NAME):
+            try:
+                url = f"https://purge.jsdelivr.net/gh/{OWNER}/{form}/{rel}"
+                with urllib.request.urlopen(
+                    urllib.request.Request(url, headers={"User-Agent": "nianbai-feed"}),
+                    timeout=60,
+                ) as r:
+                    print("purge", form, rel, r.status)
+            except Exception as e:  # noqa: BLE001
+                print("purge", form, rel, "跳过：", e)
+
+    for attempt in range(3):
         try:
-            url = f"https://purge.jsdelivr.net/gh/{OWNER}/{DIST}@main/{rel}"
+            probe = FEED_URL + f"?v={int(time.time())}"
             with urllib.request.urlopen(
-                urllib.request.Request(url, headers={"User-Agent": "nianbai-feed"}),
+                urllib.request.Request(probe, headers={"User-Agent": "nianbai-feed"}),
                 timeout=60,
             ) as r:
-                print("purge", rel, r.status)
+                body = r.read().decode("utf-8", "replace")
+            ok = f"念白 v{VER}" in body and APK_NAME in body
+            print(f"订阅源自检 {attempt + 1}/3：HTTP {r.status} 指向本版={ok}")
+            if ok:
+                break
         except Exception as e:  # noqa: BLE001
-            print("purge", rel, "跳过：", e)
+            print(f"订阅源自检 {attempt + 1}/3 跳过：{e}")
+        time.sleep(5)
 
     print("订阅链接：" + FEED_URL)
     print("附件直链：" + APK_CDN)
-    print("APK 字节：" + str(len(raw)))
+    print("APK 字节：" + str(size))
 
 
 if __name__ == "__main__":
