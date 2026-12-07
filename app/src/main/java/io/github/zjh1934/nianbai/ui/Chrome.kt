@@ -287,7 +287,7 @@ fun BottomChrome(
     onOrbAction: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val labels = listOf("首页", "调音台", "播放器", "更多")
+    val labels = listOf("合成", "调音台", "播放器", "更多")
     val kinds = listOf(GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE)
     val haptics = LocalHapticFeedback.current
 

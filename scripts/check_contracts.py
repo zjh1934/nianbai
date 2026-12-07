@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 9' not in g:
-    errs.append('versionCode 未递增到 9')
+if 'versionCode = 10' not in g:
+    errs.append('versionCode 未递增到 10')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.8':
-    errs.append('版本号不是 0.1.8')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.9':
+    errs.append('版本号不是 0.1.9')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -93,15 +93,15 @@ if 'TRASH' not in theme:
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
 # 统一实时预览卡（12-08：套 A 四案作废，四种来源共用 B1v4 骨架）
 for a in ['fun RealtimePreviewCard(', 'BOOK_TITLE_SP', 'CHAPTER_SP',
-          'verticalScroll(scroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
-          'GRID_COLS = 10', 'TILE_AREA_H']:
+          'verticalScroll(gridScroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
+          'GRID_COLS = 10', 'CARD_H = 264.dp']:
     if a not in pages:
         errs.append('统一预览卡缺 ' + a)
 for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
              '271', '5031', '5%', '文字预览', '首 2 字']:
     if dead in pages:
         errs.append('统一预览卡残留旧元素/未定设计 ' + dead)
-if 'if (isBook)' not in pages or '"《雪落山河》" else scope' not in pages:
+if 'if (isBook)' not in pages or 'fun RealtimePreviewCard(scope: String, isBook: Boolean' not in pages:
     errs.append('四种来源没共用同一张卡')
 if 'stopped' not in main or 'onToggleStop' not in main:
     errs.append('右上停止 / 继续键没接进壳层')
@@ -142,8 +142,8 @@ if 'open = overlay == "compose",\n            onClose = { overlay = "" },\n     
 
 
 # 导航 IA（12-08 00:11 截图）：任务 Tab 换成播放器，右上角播放器砍掉
-if 'val labels = listOf("首页", "调音台", "播放器", "更多")' not in chrome:
-    errs.append('底部 Tab 没换成播放器')
+if 'val labels = listOf("合成", "调音台", "播放器", "更多")' not in chrome:
+    errs.append('底部第 1 个 Tab 没改成「合成」')
 if 'GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE' not in chrome:
     errs.append('播放器 Tab 图标没换成 PLAY')
 for dead in ['onPlayer', '右上角：内置播放器', 'PlayerOverlay',
@@ -176,7 +176,32 @@ if 'withTimeoutOrNull(380L)' not in chrome:
 if 'padding(end = 70.dp)' not in chrome:
     errs.append('坞与球 70dp 预留被改')
 
+# ── v0.1.9：上滑塌缩吸附 / 吸顶分面 / 横滑 / 展开全文 / 第 1 Tab「合成」 ──
+swipe = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
+for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'detectHorizontalDragGestures',
+          'FULL_SWIPE_EXTRA', 'SETTLE', 'customActions', 'fun SwipeReveal(',
+          'TbSwipeTone.Accent', 'TbSwipeTone.Danger']:
+    if a not in swipe:
+        errs.append('横滑机制缺 ' + a)
+for a in ['class HomeScrollTracker', 'fun slotY()', 'fun collapse()', 'fun heroScroll()',
+          'max(tracker.slotY(), pinPx)', 'KEY_HERO', 'KEY_TABS',
+          'nestedScroll(coordinator.nestedScrollConnection)',
+          'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
+          'TaskDemoRow(', 'TbSwipeAction("播放 / 继续"', 'TbSwipeAction("删除任务"']:
+    if a not in pages:
+        errs.append('首页塌缩/吸顶/横滑缺 ' + a)
+for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
+             'stickyHeader', 'B/s', 'v0.1.8.apk']:
+    if dead in pages or dead in swipe:
+        errs.append('首页残留旧元素/不该照搬的东西 ' + dead)
+if '"首页"' in chrome:
+    errs.append('底部还叫「首页」')
+if '展开' not in pages or '收起' not in pages:
+    errs.append('标题行缺「展开 / 收起」')
+if 'verticalScroll(textScroll)' not in pages:
+    errs.append('展开态全文不能上下滑')
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.8 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡')
+print('OK · 四模型 / 固定包名 / 0.1.9 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab')
