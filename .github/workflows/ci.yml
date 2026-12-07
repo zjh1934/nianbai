@@ -2,7 +2,7 @@ name: 念白 · 构建空壳 APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'rc/**']
   workflow_dispatch:
 
 permissions:
@@ -101,7 +101,9 @@ jobs:
           ls -l "nianbai-v${V}.apk"
           echo "V=${V}" >> "$GITHUB_ENV"
 
+      # rc 分支只做真编译 + 双闸门验证，不主动出包；出包由用户一句话触发。
       - name: 发布 Release
+        if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}

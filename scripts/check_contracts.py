@@ -55,6 +55,20 @@ if 'DropdownMenu' in chrome:
     errs.append('左上角又退回锚定下拉菜单了')
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')
+# ── 覆盖层架构：照 FluxDown 源码，不许退回旧版凑形似 ──
+for a in ['localToRoot', 'fun hitTest', 'itemRects', 'try {', '} finally {', 'Layout(']:
+    if a not in chrome:
+        errs.append('扇形层缺 FluxOrb 同构锚点 ' + a)
+for a in ['padding(bottom = 152.dp)', 'lowEdge', 'nearEdge', 'state.hot =']:
+    if a in chrome and '旧版' not in a:
+        errs.append('扇形层退回硬编码坐标/旧字段 ' + a)
+for a in ['verticalScroll', 'draggable(', 'key(generation)', 'showDiscard',
+          'heightIn', 'statusBarsPadding', 'imePadding']:
+    if a not in chrome:
+        errs.append('短按 Sheet 缺 FluxSheet 同构锚点 ' + a)
+if 'clearAndSetSemantics' not in chrome:
+    errs.append('扇形遮罩缺读屏语义隔离')
+
 if 'withTimeoutOrNull(380L)' not in chrome:
     errs.append('球长按 380ms 被改')
 if 'padding(end = 70.dp)' not in chrome:
@@ -63,4 +77,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.2 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名')
+print('OK · 四模型 / 固定包名 / 0.1.2 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构')

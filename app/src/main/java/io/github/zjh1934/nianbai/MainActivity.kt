@@ -86,7 +86,7 @@ private fun AppShell() {
             playerOpen -> playerOpen = false
             browseOpen -> browseOpen = false
             scopeSheetOpen -> scopeSheetOpen = false
-            orb.fanOpen -> { orb.fanOpen = false; orb.hot = -1 }
+            orb.fanOpen -> { orb.fanOpen = false; orb.hotIndexIndex = -1 }
             sheetOpen -> sheetOpen = false
             else -> tab = 0
         }
