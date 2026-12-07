@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""G-0/G-1 契约自检：模型四件套、固定包名、版本、界面骨架锚点。"""
+"""契约自检：模型四件套 / 固定包名 / 固定签名证书 / 版本 / 系统栏适配 / 界面骨架锚点。"""
 import json, pathlib, re, sys
 root = pathlib.Path(__file__).resolve().parents[1]
 errs = []
@@ -13,11 +13,31 @@ if not m['models'][0].get('sha256', '').startswith('1883beee'):
 if m.get('synthesis_ready_modes') != ['voice_design', 'custom_voice', 'base']:
     errs.append('三模式口径不符')
 
+sign = json.loads((root / 'contracts/signing.json').read_text(encoding='utf-8'))
+if sign['application_id'] != 'io.github.zjh1934.nianbai':
+    errs.append('签名契约里的包名不一致')
+if sign['certificate_sha256'] != '8F59D86A362225B3D32B70FD39D64C2B7C68B449F6664560303D74385771003E':
+    errs.append('签名证书指纹被改')
+if sign['fixed_from_version'] != '0.1.2':
+    errs.append('固定签名起始版本被改')
+
+ci = (root / '.github/workflows/ci.yml').read_text(encoding='utf-8')
+for anchor in ['NIANBAI_KEYSTORE_B64', 'NIANBAI_SIGN_SHA256',
+               'apksigner verify --print-certs', 'aapt2', 'dump badging']:
+    if anchor not in ci:
+        errs.append('CI 缺固定签名守门 ' + anchor)
+
 g = (root / 'app/build.gradle.kts').read_text(encoding='utf-8')
+if 'signingConfigs' not in g or 'create("nianbai")' not in g:
+    errs.append('Gradle 未挂固定 signingConfig')
+if 'NIANBAI_KEYSTORE' not in g:
+    errs.append('Gradle 未读固定 keystore 环境变量')
+if 'versionCode = 3' not in g:
+    errs.append('versionCode 未递增到 3')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.1':
-    errs.append('版本号不是 0.1.1')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.2':
+    errs.append('版本号不是 0.1.2')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
@@ -43,4 +63,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.1 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配')
+print('OK · 四模型 / 固定包名 / 0.1.2 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名')

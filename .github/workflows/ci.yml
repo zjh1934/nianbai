@@ -30,10 +30,26 @@ jobs:
         with:
           gradle-version: "8.9"
 
+      # 固定签名：每次 CI 都从同一个 Secret 解码同一把 keystore。
+      # 不这么做的话 Android Gradle 会在临时 runner 上生成随机 debug.keystore，
+      # 每个包的证书都不同 → 覆盖安装报「签名冲突」，用户被迫每次卸载重装。
+      - name: 恢复固定签名密钥
+        env:
+          KS_B64: ${{ secrets.NIANBAI_KEYSTORE_B64 }}
+        run: |
+          test -n "$KS_B64" || { echo "::error::缺 NIANBAI_KEYSTORE_B64"; exit 1; }
+          echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/nianbai.jks"
+          test -s "$RUNNER_TEMP/nianbai.jks" || { echo "::error::keystore 解码为空"; exit 1; }
+          echo "NIANBAI_KEYSTORE=$RUNNER_TEMP/nianbai.jks" >> "$GITHUB_ENV"
+
       - name: 契约自检
         run: python3 scripts/check_contracts.py
 
       - name: 真编译 assembleDebug
+        env:
+          NIANBAI_STORE_PASSWORD: ${{ secrets.NIANBAI_STORE_PASSWORD }}
+          NIANBAI_KEY_PASSWORD: ${{ secrets.NIANBAI_KEY_PASSWORD }}
+          NIANBAI_KEY_ALIAS: ${{ secrets.NIANBAI_KEY_ALIAS }}
         run: |
           set +e
           gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
@@ -49,6 +65,35 @@ jobs:
           fi
           exit "$CODE"
 
+      # 双闸门：包名必须逐字不变 + 证书 SHA-256 必须与写死的期望值一致。
+      # 任一不符直接红，绝不把「要用户卸载重装」的包发出去。
+      - name: 包名与签名证书固定校验
+        env:
+          EXPECT_CERT: ${{ secrets.NIANBAI_SIGN_SHA256 }}
+        run: |
+          set -e
+          APK="$(find app/build/outputs/apk/debug -name '*.apk' -type f -print -quit)"
+          test -n "$APK" || { echo "::error::找不到 APK"; exit 1; }
+          AAPT="$(find "$ANDROID_HOME/build-tools" -name aapt2 -type f 2>/dev/null | sort | tail -1)"
+          APKSIGNER="$(find "$ANDROID_HOME/build-tools" -name apksigner -type f 2>/dev/null | sort | tail -1)"
+          test -n "$AAPT" || { echo "::error::找不到 aapt2"; exit 1; }
+          test -n "$APKSIGNER" || { echo "::error::找不到 apksigner"; exit 1; }
+          "$AAPT" dump badging "$APK" > /tmp/badging.txt
+          BADGING="$(head -1 /tmp/badging.txt)"
+          echo "badging: $BADGING"
+          echo "$BADGING" | grep -q "name='io.github.zjh1934.nianbai'" || {
+            echo "::error::包名变了，覆盖安装会变成全新 App"; exit 1; }
+          "$APKSIGNER" verify --print-certs "$APK" > /tmp/certs.txt
+          GOT="$(grep -i 'SHA-256 digest' /tmp/certs.txt | head -1 \
+            | sed 's/.*: *//' | tr -d ':' | tr 'a-f' 'A-F')"
+          EXPECT="$(echo "$EXPECT_CERT" | tr -d ':' | tr 'a-f' 'A-F')"
+          echo "证书 SHA-256: $GOT"
+          echo "期望 SHA-256: $EXPECT"
+          test -n "$EXPECT" || { echo "::error::缺 NIANBAI_SIGN_SHA256"; exit 1; }
+          test "$GOT" = "$EXPECT" || {
+            echo "::error::签名证书不一致，用户会被迫卸载重装"; exit 1; }
+          echo "✅ 包名与签名证书均固定"
+
       - name: 安装包改名
         run: |
           V="$(cat version.txt)"
@@ -60,30 +105,23 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 念白 v${{ env.V }} · 系统栏适配 + 切换来源
+          name: 念白 v${{ env.V }} · 固定签名
           body: |
-            ## 念白 v0.1.1 · 系统栏适配 + 切换来源
+            ## 念白 v0.1.2 · 固定签名（本次之后覆盖安装即可）
 
-            修 0.1.0 两处真机问题：顶部压状态栏、底部坞压系统三键；左上角切换改成下载器同款。
-            **仍是界面空壳，不接任何业务功能**。
+            **修一个真 bug**：0.1.0 / 0.1.1 的 CI 没有签名配置，Android Gradle 在临时 runner 上每次生成一把**随机 debug.keystore**，导致每个包证书都不同 —— 覆盖安装报「签名冲突」，只能卸载重装。包名其实一直是 `io.github.zjh1934.nianbai`，**没变过**，变的是签名。
 
-            - 按 Android 15（API 35）强制 edge-to-edge 与官方 WindowInsets 规范：显式 `enableEdgeToEdge()`，主内容用 `safeDrawingPadding()` 一次性避开状态栏 / 三键导航 / 手势条 / 刘海 / 键盘；背景仍画到系统栏后面；底部 Sheet 与全屏层各自处理 insets，不双重 padding
-            - 左上角不再是锚定下拉菜单，改成下载器 `FluxHostPill` → `HostSwitchSheet` 同构：7dp 在线点 + 名称 + ⌄ 的 30dp 胶囊，点开底部 Sheet「切换来源」（标题 + 说明 + 带图标/副标题/在线点/勾的卡片 + 脚注 +「＋ 添加来源」）
+            - CI 现在从 GitHub Secret 解码**同一把固定 keystore**（RSA 2048 / 10000 天 / 别名 nianbai），debug 与 release 都用它签名
+            - 发版前双闸门实查：`aapt2 dump badging` 验包名逐字不变 + `apksigner verify --print-certs` 验证书 SHA-256 与期望值一致，任一不符直接红
+            - 私钥与密码**不进仓库**，只存在仓库 Secrets；证书指纹公开无害，写进 `contracts/signing.json` 供自检
 
-            - 底部 4 个 Tab：首页 / 调音台 / 任务 / 更多；右下角独立加号（与坞分开 70dp）
-            - 加号短按 → 底部输入页（输入框 + 一键粘贴 + 清除 + 合成占位）
-            - 加号长按 380ms → 扇形两项：上面「粘贴去合成」，下面「浏览文件 · 导入电子书」
-            - 首页左上角作用域下拉（全部 / 输入朗读 / 粘贴朗读 / 远端请求 / 电子书），右侧吞吐与实时预览区，下面一个输入框
-            - 调音台整页铺开，不再用悬浮窗
-            - 任务页留好下载管理式分面（G-5 接横滑 / 长按 / 多选 / 请求分面）
-            - 更多页收纳设置 / 关于 / 跨网中继 / 远端请求等
-            - 右上角播放器：四个页面常驻入口
+            > ⚠️ **这一次仍需卸载一次**：0.1.0 / 0.1.1 用的是已丢失的临时 debug key，换成固定 key 必然有一次签名变更，Android 不允许跨签名覆盖。空壳没有任何数据，卸载零损失。**从 0.1.2 起所有版本同签名，以后直接覆盖安装，永不卸载。**
 
-            界面骨架：4 Tab（首页 / 调音台 / 任务 / 更多）+ 右下独立加号；短按底部输入页、长按 380ms 扇形两项、右上角播放器四页常驻。
-            名字「念白」、固定包名 `io.github.zjh1934.nianbai`、logo「开卷成声」、蓝 #3B82F6 主题。
-            老「听本」冻结为只读考古层，停在 1.1.84，本包**不能覆盖安装**老版本。
+            带上了 v0.1.1 的两处：按 Android 15 强制 edge-to-edge 规范用 `enableEdgeToEdge()` + `safeDrawingPadding()` 修顶栏压状态栏、底坞压三键导航；左上角改成下载器 `FluxHostPill` → `HostSwitchSheet` 同款的胶囊 + 底部「切换来源」Sheet。
 
-            本包权限只有 VIBRATE；无网络、无文件读写、无模型、无合成。所有按钮为占位提示。
+            **仍是界面空壳**：4 Tab（首页 / 调音台 / 任务 / 更多）+ 右下独立加号（短按输入页 / 长按 380ms 扇形两项）+ 右上角播放器四页常驻。无合成 / 无网络 / 无文件 / 无模型 / 无播放，权限只有 VIBRATE，所有按钮占位。
+
+            名字「念白」、固定包名 `io.github.zjh1934.nianbai`、logo「开卷成声」、蓝 #3B82F6 主题。老「听本」冻结为只读考古层，停在 1.1.84。
           files: nianbai-v${{ env.V }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -1,0 +1,13 @@
+{
+  "note": "固定签名契约。私钥与密码只在 GitHub Secrets，绝不进仓库；证书指纹公开无害，CI 用它做覆盖安装守门。",
+  "application_id": "io.github.zjh1934.nianbai",
+  "application_id_frozen_from": "0.1.0",
+  "keystore_secret": "NIANBAI_KEYSTORE_B64",
+  "alias": "nianbai",
+  "algorithm": "RSA 2048 / SHA256withRSA",
+  "validity_days": 10000,
+  "certificate_sha256": "8F59D86A362225B3D32B70FD39D64C2B7C68B449F6664560303D74385771003E",
+  "signature_scheme": ["v1", "v2"],
+  "fixed_from_version": "0.1.2",
+  "migration_note": "0.1.0 / 0.1.1 用临时 runner 生成的随机 debug key，已丢失；换成这把固定 key 必然有一次签名变更，需卸载一次。空壳无数据，零损失。此后所有版本同签名，直接覆盖安装。"
+}
