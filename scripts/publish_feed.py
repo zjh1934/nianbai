@@ -3,7 +3,7 @@
 """发版后把最新 APK 与 updates.atom 同步到分发仓，供下载器订阅。
 
 分发仓：zjh1934/nianbai-apk（与老听本的 ting-ben-apk 同构，走 jsdelivr 国内可达）。
-订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
+订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
 """
 import base64
 import datetime
