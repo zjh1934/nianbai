@@ -67,12 +67,10 @@ private fun WaveLine(modifier: Modifier, active: Boolean) {
     }
 }
 
-/** ① 首页：作用域决定下面的任务范围（左上角下拉）；吞吐区做实时预览；下面一个输入框。 */
+/** ① 首页：上半实时预览不变；下半是**当前来源的任务管理**（照下载器下载管理）。 */
 @Composable
 fun HomePage(
     scope: String,
-    onOpenSheet: () -> Unit,
-    onPasteSynth: () -> Unit,
     onToast: (String) -> Unit,
 ) {
     Column(
@@ -112,36 +110,7 @@ fun HomePage(
             }
         }
         Spacer(Modifier.height(14.dp))
-        // 输入框：点整行展开底部 Sheet，点「粘贴」直接拿剪贴板文本。
-        Row(
-            Modifier.fillMaxWidth().height(54.dp)
-                .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .border(1.dp, Hair, RoundedCornerShape(16.dp))
-                .clickable { onOpenSheet() }
-                .padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Glyph(GlyphKind.PLUS, Blue, 18.dp)
-            Spacer(Modifier.width(8.dp))
-            Text("粘贴朗读", fontSize = 14.sp, fontWeight = FontWeight.Medium,
-                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-            Box(
-                Modifier.clip(RoundedCornerShape(14.dp)).background(BlueLo)
-                    .clickable { onPasteSynth() }
-                    .padding(horizontal = 14.dp, vertical = 7.dp)
-            ) { Text("粘贴", fontSize = 12.sp, color = BlueHi) }
-        }
-        Spacer(Modifier.height(14.dp))
-        SoftCard(Modifier.fillMaxWidth()) {
-            Text("当前来源 · $scope", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(6.dp))
-            Text("这一页只显示该来源的任务。空壳阶段不接数据，G-3 由一次派生供数。",
-                fontSize = 12.sp, color = Muted)
-            Spacer(Modifier.height(8.dp))
-            Text("0 条任务", fontSize = 12.sp, color = Muted)
-        }
+        TaskSection(scope = scope, onToast = onToast, modifier = Modifier.weight(1f))
     }
 }
 
@@ -227,30 +196,14 @@ fun MixerPage(onToast: (String) -> Unit) {
     }
 }
 
-/** ③ 任务页：照下载管理模板，分面 + 任务行占位（G-5 接横滑 / 长按 / 多选 / 请求分面）。 */
+/** ③ 首页下半的任务管理：分面计数 + 状态筛选 + 任务行（G-5 接横滑 / 长按 / 多选 / 请求分面）。 */
 @Composable
-fun TasksPage(onToast: (String) -> Unit) {
+fun TaskSection(scope: String, onToast: (String) -> Unit, modifier: Modifier = Modifier) {
     var facet by remember { mutableStateOf(0) }
     val facets = listOf("全部 0", "合成中 0", "排队 0", "已完成 0", "请求 0", "失败 0")
-    Column(Modifier.fillMaxSize().padding(bottom = 96.dp)) {
-        SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("任务吞吐", fontSize = 13.sp, color = Muted)
-                Spacer(Modifier.weight(1f))
-                Box(Modifier.size(32.dp).clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.background)
-                    .clickable { onToast("空壳：视图选项在 G-5 接入") },
-                    contentAlignment = Alignment.Center) {
-                    Glyph(GlyphKind.SLIDERS, Muted, 18.dp)
-                }
-            }
-            Spacer(Modifier.height(8.dp))
-            WaveLine(Modifier.fillMaxWidth().height(40.dp), active = false)
-        }
-        Spacer(Modifier.height(10.dp))
+    Column(modifier.fillMaxWidth()) {
         Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             facets.forEachIndexed { i, label ->
@@ -268,18 +221,18 @@ fun TasksPage(onToast: (String) -> Unit) {
                 }
             }
         }
-        Spacer(Modifier.height(14.dp))
-        SoftCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-            Text("还没有任务", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(6.dp))
-            Text("空壳阶段不接数据。G-5 这一块会变成下载管理那样的任务行：环形进度、一行元信息、",
-                fontSize = 12.sp, color = Muted)
-            Text("右滑继续 / 左滑删除、长按锚定菜单、图标盘进多选、选择坞批量动作。",
-                fontSize = 12.sp, color = Muted)
-            Spacer(Modifier.height(8.dp))
-            Text("请求分面会把跨网中继 / 远端请求的排队、失败原因、重试也列进来。",
-                fontSize = 12.sp, color = Muted)
+        Spacer(Modifier.height(12.dp))
+        SoftCard(Modifier.fillMaxWidth().weight(1f)) {
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Glyph(GlyphKind.TASKS, Muted, 36.dp)
+                    Spacer(Modifier.height(10.dp))
+                    Text("暂无任务", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface)
+                    Spacer(Modifier.height(4.dp))
+                    Text(scope, fontSize = 12.sp, color = Muted)
+                }
+            }
         }
     }
 }

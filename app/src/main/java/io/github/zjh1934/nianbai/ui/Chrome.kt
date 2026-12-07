@@ -115,13 +115,12 @@ fun rememberOrbState(): OrbState = remember { OrbState() }
 /**
  * 顶部条：左上角是**下载器同款主机胶囊**（在线圆点 + 名称 + ⌄，30dp 玻璃胶囊），
  * 点一下弹**底部 Sheet「切换来源」**，不是锚定下拉菜单（下载器 `FluxHostPill` → `HostSwitchSheet` 口径）。
- * 不写「下载」那种多余大标题。右上角播放器四个 Tab 常驻。
+ * 不写「下载」那种多余大标题。右上角不再放播放器：播放器移到第 3 个 Tab，整页铺开。
  */
 @Composable
 fun AppTopBar(
     scope: String,
     onScopeClick: () -> Unit,
-    onPlayer: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -143,17 +142,6 @@ fun AppTopBar(
             Text(scope, fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
-        }
-        Spacer(Modifier.weight(1f))
-        // 右上角：内置播放器，四个 Tab 都能进（用户口径：集中放在右上角）。
-        Box(
-            Modifier.size(40.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.5.dp, Hair, CircleShape)
-                .clickable { onPlayer() },
-            contentAlignment = Alignment.Center
-        ) {
-            Glyph(GlyphKind.PLAY, BlueHi, 20.dp)
         }
     }
 }
@@ -278,8 +266,8 @@ fun BottomChrome(
     onOrbAction: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val labels = listOf("首页", "调音台", "任务", "更多")
-    val kinds = listOf(GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.TASKS, GlyphKind.MORE)
+    val labels = listOf("首页", "调音台", "播放器", "更多")
+    val kinds = listOf(GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE)
     val haptics = LocalHapticFeedback.current
 
     Box(
@@ -801,46 +789,41 @@ private fun SoftCardPlaceholder() {
     }
 }
 
-/** 右上角进入的全屏播放器（空壳占位，G-6 接真实播放队列）。 */
+/** 底部第 3 个 Tab：播放器整页铺开（G-6 接真实播放队列与章音频）。 */
 @Composable
-fun PlayerOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit) {
-    if (!open) return
-    Box(Modifier.fillMaxSize().background(PaperDark.copy(alpha = 0.98f))) {
-        Column(
-            Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()
-                .padding(20.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("播放器", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = InkDark)
-                Spacer(Modifier.weight(1f))
-                Box(
-                    Modifier.clip(RoundedCornerShape(16.dp))
-                        .background(CardDark)
-                        .clickable { onClose() }
-                        .padding(horizontal = 14.dp, vertical = 8.dp)
-                ) { Text("关闭", fontSize = 13.sp, color = InkDark) }
+fun PlayerPage(onToast: (String) -> Unit) {
+    Column(
+        Modifier.fillMaxSize()
+            .padding(horizontal = 20.dp)
+            .padding(bottom = 96.dp)
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Text("播放器", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(64.dp))
+        Text("《还没有在播放》", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Text("空壳：G-6 接真实播放队列与章音频", fontSize = 13.sp, color = Muted)
+        Spacer(Modifier.height(36.dp))
+        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+            .background(MaterialTheme.colorScheme.background))
+        Spacer(Modifier.height(36.dp))
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.background)
+                .clickable { onToast("空壳：上一章") }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.PREV, MaterialTheme.colorScheme.onSurface, 22.dp)
             }
-            Spacer(Modifier.height(72.dp))
-            Text("《还没有在播放》", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = InkDark)
-            Spacer(Modifier.height(8.dp))
-            Text("空壳：G-6 接真实播放队列与章音频", fontSize = 13.sp, color = Muted)
-            Spacer(Modifier.height(36.dp))
-            Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape).background(CardDark))
-            Spacer(Modifier.height(36.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
-                verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(48.dp).clip(CircleShape).background(CardDark)
-                    .clickable { onToast("空壳：上一章") }, contentAlignment = Alignment.Center) {
-                    Glyph(GlyphKind.PREV, InkDark, 22.dp)
-                }
-                Box(Modifier.size(68.dp).clip(CircleShape).background(Blue)
-                    .clickable { onToast("空壳：播放 / 暂停") }, contentAlignment = Alignment.Center) {
-                    Glyph(GlyphKind.PLAY, Color.White, 28.dp)
-                }
-                Box(Modifier.size(48.dp).clip(CircleShape).background(CardDark)
-                    .clickable { onToast("空壳：下一章") }, contentAlignment = Alignment.Center) {
-                    Glyph(GlyphKind.NEXT, InkDark, 22.dp)
-                }
+            Box(Modifier.size(68.dp).clip(CircleShape).background(Blue)
+                .clickable { onToast("空壳：播放 / 暂停") }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.PLAY, Color.White, 28.dp)
+            }
+            Box(Modifier.size(48.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.background)
+                .clickable { onToast("空壳：下一章") }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.NEXT, MaterialTheme.colorScheme.onSurface, 22.dp)
             }
         }
     }

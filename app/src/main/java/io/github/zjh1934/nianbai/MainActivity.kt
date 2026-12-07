@@ -31,9 +31,8 @@ import io.github.zjh1934.nianbai.ui.MixerPage
 import io.github.zjh1934.nianbai.ui.MorePage
 import io.github.zjh1934.nianbai.ui.NianBaiTheme
 import io.github.zjh1934.nianbai.ui.OrbFanLayer
-import io.github.zjh1934.nianbai.ui.PlayerOverlay
+import io.github.zjh1934.nianbai.ui.PlayerPage
 import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
-import io.github.zjh1934.nianbai.ui.TasksPage
 import io.github.zjh1934.nianbai.ui.rememberOrbState
 
 class MainActivity : ComponentActivity() {
@@ -49,9 +48,10 @@ class MainActivity : ComponentActivity() {
 /**
  * 空壳 v0.1.1 —— 只定界面与交互，不接合成 / 网络 / 文件 / 模型。
  *
- * 4 Tab：首页 / 调音台 / 任务 / 更多；右下角独立加号（与坞是兄弟）。
+ * 4 Tab：首页 / 调音台 / 播放器 / 更多；右下角独立加号（与坞是兄弟）。
  * 加号短按 → 底部输入 Sheet；长按 380ms → 扇形两项（上＝粘贴去合成，下＝浏览文件导入）。
- * 左上角是下载器同款「主机胶囊」→ 底部 Sheet「切换来源」；右上角播放器四页常驻。
+ * 左上角是下载器同款「主机胶囊」→ 底部 Sheet「切换来源」，切了来源首页下半的任务列表跟着换；
+ * 右上角不再放播放器，播放器是第 3 个 Tab 整页铺开。
  *
  * 系统栏：根 Box 背景铺满（画到系统栏后面，符合 edge-to-edge 设计），
  * 交互内容用 statusBarsPadding / navigationBarsPadding / safeDrawing 避开状态栏、
@@ -66,10 +66,9 @@ private fun AppShell() {
     var tab by rememberSaveable { mutableStateOf(0) }
     // 老版本存档里可能还留着已下线的来源名；归一化到当前列表首项，避免出现「一个都没选中」。
     var scopeRaw by rememberSaveable { mutableStateOf("输入朗读") }
-    // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse | player）。
+    // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse）。
     // 旧版五个 bool 各自为政，短按后立刻长按会叠出两层 scrim。
     var overlay by rememberSaveable { mutableStateOf("") }
-    var prefill by remember { mutableStateOf("") }
 
     fun toast(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -102,16 +101,6 @@ private fun AppShell() {
         }
     }
 
-    fun pasteIntoHomeBox() {
-        val got = clipboard.getText()?.text.orEmpty()
-        if (got.isBlank()) {
-            toast("剪贴板里没有文字")
-        } else {
-            prefill = got
-            showOverlay("compose")
-        }
-    }
-
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         // 官方 Step 3：主内容整体用 safeDrawing（systemBars + displayCutout +
         // systemGestures + ime），一次性避开状态栏、三键导航、手势条、刘海；
@@ -120,19 +109,13 @@ private fun AppShell() {
         Column(Modifier.fillMaxSize()) {
             AppTopBar(
                 scope = scope,
-                onScopeClick = { showOverlay("scope") },
-                onPlayer = { showOverlay("player") }
+                onScopeClick = { showOverlay("scope") }
             )
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (tab) {
-                    0 -> HomePage(
-                        scope = scope,
-                        onOpenSheet = { prefill = ""; showOverlay("compose") },
-                        onPasteSynth = { pasteIntoHomeBox() },
-                        onToast = { toast(it) }
-                    )
+                    0 -> HomePage(scope = scope, onToast = { toast(it) })
                     1 -> MixerPage(onToast = { toast(it) })
-                    2 -> TasksPage(onToast = { toast(it) })
+                    2 -> PlayerPage(onToast = { toast(it) })
                     else -> MorePage(onToast = { toast(it) })
                 }
             }
@@ -142,7 +125,7 @@ private fun AppShell() {
             tab = tab,
             onTab = { tab = it },
             orb = orb,
-            onOrbClick = { prefill = ""; showOverlay("compose") },
+            onOrbClick = { showOverlay("compose") },
             onOrbAction = { idx ->
                 when (idx) {
                     0 -> showOverlay("browse")      // 下面：浏览文件 · 导入电子书
@@ -165,16 +148,10 @@ private fun AppShell() {
         ComposeSheet(
             open = overlay == "compose",
             onClose = { overlay = "" },
-            onToast = { toast(it) },
-            prefill = prefill
+            onToast = { toast(it) }
         )
         BrowseOverlay(
             open = overlay == "browse",
-            onClose = { overlay = "" },
-            onToast = { toast(it) }
-        )
-        PlayerOverlay(
-            open = overlay == "player",
             onClose = { overlay = "" },
             onToast = { toast(it) }
         )

@@ -32,18 +32,22 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 7' not in g:
-    errs.append('versionCode 未递增到 7')
+if 'versionCode = 8' not in g:
+    errs.append('versionCode 未递增到 8')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.6':
-    errs.append('版本号不是 0.1.6')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.7':
+    errs.append('版本号不是 0.1.7')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
-for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
-               'OrbFanLayer', 'ComposeSheet', 'BrowseOverlay', 'PlayerOverlay']:
+for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
+               'OrbFanLayer', 'ComposeSheet', 'BrowseOverlay']:
     if anchor not in main:
         errs.append('壳层缺 ' + anchor)
+for dead in ['TasksPage', 'PlayerOverlay', 'onPlayer', 'pasteIntoHomeBox',
+             'onPlayer = { showOverlay("player") }']:
+    if dead in main:
+        errs.append('壳层残留旧 IA ' + dead)
 chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
 if 'safeDrawingPadding' not in main:
     errs.append('主内容缺 safeDrawingPadding（Android 15+ 系统栏适配）')
@@ -89,6 +93,15 @@ if 'TRASH' not in theme:
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
 if '念一段' in pages:
     errs.append('首页卡片还留着旧标题')
+# 画圈部分：首页「＋粘贴朗读」卡 + 「当前来源」说明卡
+for dead in ['粘贴朗读', '当前来源 · ', '这一页只显示该来源的任务',
+             '0 条任务', 'G-3 由一次派生供数', 'TasksPage']:
+    if dead in pages:
+        errs.append('首页残留画圈卡/旧任务页 ' + dead)
+if 'TaskSection(' not in pages or 'fun TaskSection(' not in pages:
+    errs.append('首页下半缺任务管理 TaskSection')
+if 'scope' not in pages:
+    errs.append('任务管理没接左上角来源')
 
 if 'DropdownMenu' in chrome:
     errs.append('左上角又退回锚定下拉菜单了')
@@ -108,9 +121,23 @@ for a in ['"局域网请求" to "局域网网关"', 'scopeRaw in scopes',
         errs.append('切换来源 Sheet 缺 ' + a)
 if 'scopeRaw in scopes' not in main:
     errs.append('缺老存档归一化')
-if 'onToast = { toast(it) },\n            prefill = prefill' not in main:
+if 'open = overlay == "compose",\n            onClose = { overlay = "" },\n            onToast = { toast(it) }' not in main:
     errs.append('ComposeSheet 调用漏了 onToast')
 
+
+# 导航 IA（12-08 00:11 截图）：任务 Tab 换成播放器，右上角播放器砍掉
+if 'val labels = listOf("首页", "调音台", "播放器", "更多")' not in chrome:
+    errs.append('底部 Tab 没换成播放器')
+if 'GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE' not in chrome:
+    errs.append('播放器 Tab 图标没换成 PLAY')
+for dead in ['onPlayer', '右上角：内置播放器', 'PlayerOverlay',
+             '右上角进入的全屏播放器']:
+    if dead in chrome:
+        errs.append('右上角播放器/覆盖层残留 ' + dead)
+if 'fun PlayerPage(' not in chrome:
+    errs.append('缺整页播放器 PlayerPage')
+if '2 -> PlayerPage(onToast = { toast(it) })' not in main:
+    errs.append('第 3 个 Tab 没指向 PlayerPage')
 
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')
@@ -136,4 +163,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.6 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单')
+print('OK · 四模型 / 固定包名 / 0.1.7 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA')
