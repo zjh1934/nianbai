@@ -586,11 +586,9 @@ private fun FanItem(index: Int, action: OrbAction, hot: Boolean, open: Boolean) 
 }
 
 /**
- * 短按球弹出的输入页 —— 照 `FluxSheet(detent = Full)` + `NewDownloadSheet` 的结构：
- * 把手区（可下拉关闭）→ Header（标题 + 副标题 + X）→ 可滚正文（输入框 + 提示）→ **吸底 Footer**（主按钮）。
- *
- * 旧版是一张贴底 wrap 小卡：没有 X、把手不能拖、按钮和输入框挤在一起不滚动、
- * 点遮罩直接丢草稿、关了再开还留着上次的字、没有状态栏内缩。
+ * 短按球弹出的输入页。
+ * 遮罩与 Sheet 各自独立动画：遮罩淡入淡出，Sheet 从底部滑入滑出 —— 遮罩不再跟着整层
+ * 一起滑，下拽时上面不会多出一条半透明层。高度由内容决定，贴底。
  */
 @Composable
 fun ComposeSheet(
@@ -605,14 +603,29 @@ fun ComposeSheet(
         if (open && !wasOpen) generation++
         wasOpen = open
     }
-    AnimatedVisibility(
-        visible = open,
-        enter = slideInVertically { it },
-        exit = slideOutVertically { it }
-    ) {
-        // 每次从关闭到打开都重建一份表单（照 OpenTracker + key(generation)）。
-        key(generation) {
-            ComposeSheetBody(onClose = onClose, onToast = onToast, prefill = prefill)
+    Box(Modifier.fillMaxSize()) {
+        // 遮罩：只做淡入淡出，不随 Sheet 位移。
+        AnimatedVisibility(
+            visible = open,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()
+        ) {
+            Box(
+                Modifier.fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.32f))
+                    .clickable { onClose() }
+            )
+        }
+        // Sheet：只滑自己，遮罩留在原地。
+        AnimatedVisibility(
+            visible = open,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            key(generation) {
+                ComposeSheetBody(onClose = onClose, onToast = onToast, prefill = prefill)
+            }
         }
     }
 }
@@ -620,172 +633,98 @@ fun ComposeSheet(
 @Composable
 private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, prefill: String) {
     var text by remember { mutableStateOf(prefill) }
-    var showDiscard by remember { mutableStateOf(false) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
     val dismissPx = with(density) { 90.dp.toPx() }
     val rawDrag = remember { mutableFloatStateOf(0f) }
     val dragState = rememberDraggableState { rawDrag.floatValue += it }
 
-    fun requestClose() {
-        if (text.isBlank()) onClose() else showDiscard = true
-    }
-
-    Box(Modifier.fillMaxSize()) {
-        // 遮罩：吞事件，点一下请求关闭（有草稿先问）。
-        Box(
-            Modifier.fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.32f))
-                .clickable { requestClose() }
-        )
+    Column(
+        Modifier.fillMaxWidth()
+            .navigationBarsPadding().imePadding()
+            .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .offset { IntOffset(0, rawDrag.floatValue.coerceAtLeast(0f).toInt()) }
+    ) {
+        // 把手 + 标题 + 关闭（可下拉区域）
         Column(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().fillMaxHeight(0.92f)
-                .statusBarsPadding()
-                .navigationBarsPadding().imePadding()
-                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
-                .background(MaterialTheme.colorScheme.surface)
-                .offset { IntOffset(0, rawDrag.floatValue.coerceAtLeast(0f).toInt()) }
+            Modifier.draggable(
+                state = dragState,
+                orientation = Orientation.Vertical,
+                onDragStopped = {
+                    if (rawDrag.floatValue > dismissPx) onClose()
+                    rawDrag.floatValue = 0f
+                }
+            )
         ) {
-            // ── 把手 + Header：整体可拖动 ──
-            Column(
-                Modifier.draggable(
-                    state = dragState,
-                    orientation = Orientation.Vertical,
-                    onDragStopped = {
-                        if (rawDrag.floatValue > dismissPx) requestClose()
-                        rawDrag.floatValue = 0f
-                    }
-                )
-            ) {
-                Box(
-                    Modifier.fillMaxWidth().height(24.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Hair))
-                }
-                Row(
-                    Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("念一段", fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(2.dp))
-                        Text("粘贴或输入正文；一行或多段都可以", fontSize = 12.sp, color = Muted)
-                    }
-                    Box(
-                        Modifier.size(36.dp).clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.background)
-                            .border(0.5.dp, Hair, CircleShape)
-                            .clickable { requestClose() },
-                        contentAlignment = Alignment.Center
-                    ) { Text("×", fontSize = 20.sp, color = Muted) }
-                }
+            Box(Modifier.fillMaxWidth().height(24.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.width(38.dp).height(4.dp).clip(CircleShape).background(Hair))
             }
-            // ── 可滚正文 ──
-            Column(
-                Modifier.weight(1f).fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("正文", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                    Text("${text.length} 字", fontSize = 12.sp, color = Muted)
-                }
-                Spacer(Modifier.height(8.dp))
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 180.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.background)
-                        .border(1.dp, if (text.isEmpty()) Hair else Blue.copy(alpha = 0.5f),
-                            RoundedCornerShape(16.dp))
-                ) {
-                    BasicTextField(
-                        value = text,
-                        onValueChange = { text = it },
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(14.dp),
-                        textStyle = TextStyle(fontSize = 15.sp,
-                            color = MaterialTheme.colorScheme.onSurface),
-                        decorationBox = { inner ->
-                            Box(Modifier.fillMaxWidth()) {
-                                if (text.isEmpty()) Text("粘贴或输入要念的正文",
-                                    fontSize = 15.sp, color = Muted)
-                                inner()
-                            }
-                        }
-                    )
-                }
-                Spacer(Modifier.height(10.dp))
-                Text("空壳阶段不接合成；G-2 接 Qwen 引擎后这里会把文字念出来。",
-                    fontSize = 12.sp, color = Muted)
-                Spacer(Modifier.height(16.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    SmallPill("粘贴剪贴板") {
-                        val got = clipboard.getText()?.text.orEmpty()
-                        if (got.isNotBlank()) {
-                            text = if (text.isBlank()) got else text + "\n" + got
-                            onToast("已粘贴 ${got.length} 字")
-                        } else onToast("剪贴板里没有文字")
-                    }
-                    SmallPill("清空") { text = "" }
-                }
-                Spacer(Modifier.height(20.dp))
-            }
-            // ── 吸底 Footer：顶发丝线，不随正文滚走（旧版没有） ──
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+                Modifier.fillMaxWidth().padding(start = 22.dp, end = 16.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("改动不会自动保存", fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
+                Text("念一段", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                 Box(
-                    Modifier.clip(RoundedCornerShape(24.dp))
-                        .background(Blue)
-                        .clickable {
-                            onToast(if (text.isBlank()) "先放点文字进来" else "空壳：合成能力在 G-2 接入")
-                        }
-                        .padding(horizontal = 28.dp, vertical = 12.dp)
-                ) {
-                    Text("合成", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                        color = Color.White)
-                }
+                    Modifier.size(36.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(0.5.dp, Hair, CircleShape)
+                        .clickable { onClose() },
+                    contentAlignment = Alignment.Center
+                ) { Text("×", fontSize = 20.sp, color = Muted) }
             }
         }
-        // ── 草稿保护：有字时点 X / 遮罩 / 下拉先问 ──
-        if (showDiscard) {
-            Box(
-                Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f))
-                    .clickable { showDiscard = false },
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 32.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(0.5.dp, Hair, RoundedCornerShape(20.dp))
-                        .padding(20.dp)
-                ) {
-                    Text("改动还没保存", fontSize = 16.sp, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface)
-                    Spacer(Modifier.height(8.dp))
-                    Text("离开会丢掉这次输入的 ${text.length} 字。", fontSize = 13.sp, color = Muted)
-                    Spacer(Modifier.height(18.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .clickable { showDiscard = false }
-                            .padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text("继续编辑", fontSize = 13.sp, color = Muted)
-                        }
-                        Box(Modifier.weight(1f).clip(RoundedCornerShape(18.dp))
-                            .background(BlueLo)
-                            .clickable { showDiscard = false; onClose() }
-                            .padding(vertical = 11.dp), contentAlignment = Alignment.Center) {
-                            Text("丢弃", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = BlueHi)
-                        }
+        // 输入框：无 label、无字数、无说明文字
+        Box(
+            Modifier.fillMaxWidth().heightIn(min = 180.dp)
+                .padding(horizontal = 16.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.background)
+                .border(1.dp, if (text.isEmpty()) Hair else Blue.copy(alpha = 0.5f),
+                    RoundedCornerShape(16.dp))
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = { text = it },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 180.dp).padding(14.dp),
+                textStyle = TextStyle(fontSize = 15.sp,
+                    color = MaterialTheme.colorScheme.onSurface),
+                decorationBox = { inner ->
+                    Box(Modifier.fillMaxWidth()) {
+                        if (text.isEmpty()) Text("粘贴或输入文字", fontSize = 15.sp, color = Muted)
+                        inner()
                     }
                 }
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        // 吸底操作行：粘贴 / 清空 / 合成，三个按钮一行
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+        Row(
+            Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 18.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            SmallPill("粘贴") {
+                val got = clipboard.getText()?.text.orEmpty()
+                if (got.isNotBlank()) {
+                    text = if (text.isBlank()) got else text + "\n" + got
+                    onToast("已粘贴 ${got.length} 字")
+                } else onToast("剪贴板里没有文字")
+            }
+            SmallPill("清空") { text = "" }
+            Spacer(Modifier.weight(1f))
+            Box(
+                Modifier.clip(RoundedCornerShape(24.dp))
+                    .background(Blue)
+                    .clickable {
+                        onToast(if (text.isBlank()) "先放点文字进来" else "空壳：合成能力在 G-2 接入")
+                    }
+                    .padding(horizontal = 28.dp, vertical = 12.dp)
+            ) {
+                Text("合成", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                    color = Color.White)
             }
         }
     }

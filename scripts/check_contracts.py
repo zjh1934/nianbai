@@ -23,7 +23,7 @@ if sign['fixed_from_version'] != '0.1.2':
 
 ci = (root / '.github/workflows/ci.yml').read_text(encoding='utf-8')
 for anchor in ['NIANBAI_KEYSTORE_B64', 'NIANBAI_SIGN_SHA256',
-               'apksigner verify --print-certs', 'aapt2', 'dump badging']:
+               'verify --print-certs', 'aapt2', 'dump badging']:
     if anchor not in ci:
         errs.append('CI 缺固定签名守门 ' + anchor)
 
@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 4' not in g:
-    errs.append('versionCode 未递增到 4')
+if 'versionCode = 5' not in g:
+    errs.append('versionCode 未递增到 5')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.3':
-    errs.append('版本号不是 0.1.3')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.4':
+    errs.append('版本号不是 0.1.4')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
@@ -58,6 +58,22 @@ if 'enableEdgeToEdge' not in main:
     errs.append('缺 enableEdgeToEdge')
 if 'navigationBarsPadding' not in chrome:
     errs.append('底部 Sheet 缺 navigationBarsPadding')
+# 订阅源（下载器用的 atom）
+feed = (root / 'scripts/publish_feed.py').read_text(encoding='utf-8')
+for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 'purge.jsdelivr.net']:
+    if a not in feed:
+        errs.append('订阅源脚本缺 ' + a)
+if '同步订阅源' not in ci or 'NIANBAI_DIST_PAT' not in ci:
+    errs.append('CI 缺发版后同步订阅源')
+# 短按 Sheet 极简（用户点名删掉的文案）
+for junk in ['改动不会自动保存', '一行或多段都可以', '改动还没保存', '空壳阶段不接合成',
+             '粘贴剪贴板', '${text.length} 字', 'fillMaxHeight(0.92f)']:
+    if junk in chrome:
+        errs.append('短按 Sheet 残留文案/硬高 ' + junk)
+for a in ['fadeIn()', 'fadeOut()', 'SmallPill("粘贴")', 'SmallPill("清空")']:
+    if a not in chrome:
+        errs.append('短按 Sheet 缺 ' + a)
+
 if 'DropdownMenu' in chrome:
     errs.append('左上角又退回锚定下拉菜单了')
 if 'ScopeSwitchSheet' not in chrome:
@@ -69,8 +85,8 @@ for a in ['localToRoot', 'fun hitTest', 'itemRects', 'try {', '} finally {', 'La
 for a in ['padding(bottom = 152.dp)', 'lowEdge', 'nearEdge', 'state.hot =']:
     if a in chrome and '旧版' not in a:
         errs.append('扇形层出现硬编码坐标/旧字段 ' + a)
-for a in ['verticalScroll', 'draggable(', 'key(generation)', 'showDiscard',
-          'heightIn', 'statusBarsPadding', 'imePadding']:
+for a in ['draggable(', 'key(generation)', 'heightIn', 'imePadding',
+          'onClose()']:
     if a not in chrome:
         errs.append('短按 Sheet 缺 FluxSheet 同构锚点 ' + a)
 if 'clearAndSetSemantics' not in chrome:
@@ -84,4 +100,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.3 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构')
+print('OK · 四模型 / 固定包名 / 0.1.4 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案')
