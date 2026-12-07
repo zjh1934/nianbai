@@ -108,6 +108,9 @@ for a in ['"局域网请求" to "局域网网关"', 'scopeRaw in scopes',
         errs.append('切换来源 Sheet 缺 ' + a)
 if 'scopeRaw in scopes' not in main:
     errs.append('缺老存档归一化')
+if 'onToast = { toast(it) },\n            prefill = prefill' not in main:
+    errs.append('ComposeSheet 调用漏了 onToast')
+
 
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')

@@ -165,6 +165,7 @@ private fun AppShell() {
         ComposeSheet(
             open = overlay == "compose",
             onClose = { overlay = "" },
+            onToast = { toast(it) },
             prefill = prefill
         )
         BrowseOverlay(
