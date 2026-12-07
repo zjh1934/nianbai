@@ -179,9 +179,12 @@ def main():
     if st != 200:
         raise SystemExit(f"更新 main 失败 {st} {out}")
 
-    # 刷新 jsdelivr 缓存：@main 分支写法有 12h 长缓存，无版本写法解析到最新 commit。
-    # 两种形式都 purge，并带随机参数自检订阅链接是否已指向本版。
-    for form in (f"{DIST}@main", DIST):
+    # 刷新 jsdelivr 缓存：分支引用与无版本写法都有 12h 长缓存，purge 必须真的生效。
+    # 三种别名全刷；结果用 ::warning:: 报进 CI annotation，方便看到 runner 出口是否被挡。
+    sha = new_commit["sha"]
+    forms = (f"{DIST}@main", f"{DIST}@latest", DIST, f"{DIST}@{sha}")
+    purge_ok = []
+    for form in forms:
         for rel in ("updates.atom", APK_NAME):
             try:
                 url = f"https://purge.jsdelivr.net/gh/{OWNER}/{form}/{rel}"
@@ -189,25 +192,39 @@ def main():
                     urllib.request.Request(url, headers={"User-Agent": "nianbai-feed"}),
                     timeout=60,
                 ) as r:
-                    print("purge", form, rel, r.status)
+                    purge_ok.append(form)
+                    print("purge OK", form, rel, r.status)
             except Exception as e:  # noqa: BLE001
-                print("purge", form, rel, "跳过：", e)
+                print(f"::warning::purge 失败 {form}/{rel}: {e}")
+    print(f"purge 成功形式：{sorted(set(purge_ok)) or '无'}")
 
-    for attempt in range(3):
+    # 等 CDN 边缘回填，再多轮自检订阅链接是否已指向本版。
+    time.sleep(5)
+    feed_ok = False
+    for attempt in range(6):
         try:
-            probe = FEED_URL + f"?v={int(time.time())}"
+            probe = FEED_URL + f"?v={int(time.time())}{attempt}"
             with urllib.request.urlopen(
-                urllib.request.Request(probe, headers={"User-Agent": "nianbai-feed"}),
+                urllib.request.Request(probe, headers={"User-Agent": "nianbai-feed",
+                                                      "Cache-Control": "no-cache"}),
                 timeout=60,
             ) as r:
                 body = r.read().decode("utf-8", "replace")
-            ok = f"念白 v{VER}" in body and APK_NAME in body
-            print(f"订阅源自检 {attempt + 1}/3：HTTP {r.status} 指向本版={ok}")
-            if ok:
+            feed_ok = f"念白 v{VER}" in body and APK_NAME in body
+            print(f"订阅源自检 {attempt + 1}/6：HTTP {r.status} 指向本版={feed_ok}")
+            if feed_ok:
                 break
         except Exception as e:  # noqa: BLE001
-            print(f"订阅源自检 {attempt + 1}/3 跳过：{e}")
-        time.sleep(5)
+            print(f"订阅源自检 {attempt + 1}/6 跳过：{e}")
+        time.sleep(10)
+    if not feed_ok:
+        print(f"::error::订阅源仍可能停在旧版本（期望 v{VER}）；purge 成功形式={sorted(set(purge_ok))}")
+        print(f"::warning::订阅源自检未通过：v{VER}")
+    step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+    if step_summary:
+        with open(step_summary, "a", encoding="utf-8") as f:
+            f.write(f"- 订阅源自检指向本版：{feed_ok}\n")
+            f.write(f"- purge 成功形式：{sorted(set(purge_ok))}\n")
 
     print("订阅链接：" + FEED_URL)
     print("附件直链：" + APK_CDN)
