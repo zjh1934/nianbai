@@ -42,3 +42,13 @@ https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
 ```
 
 每次发版由 CI 自动把最新 APK 与 `updates.atom` 同步到分发仓 `zjh1934/nianbai-apk` 并刷新 jsdelivr，订阅源首条 enclosure 永远指向本版 `nianbai-v<版本>.apk`。与老「听本」的订阅机制同构。
+
+
+## 订阅源
+
+```
+https://zjh1934.github.io/nianbai-apk/updates.atom
+```
+
+走 GitHub Pages（发版后几分钟内指向本版）。旧的 jsdelivr 链接有 12 小时长缓存，
+会出现「CI 全绿但订阅源停在旧版」，已弃用。
