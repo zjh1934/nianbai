@@ -3,11 +3,11 @@
 """发版后把最新 APK 与 updates.atom 同步到分发仓，供下载器订阅。
 
 分发仓：zjh1934/nianbai-apk（与老听本的 ting-ben-apk 同构）。
-订阅链接走 **github.com 域的 raw 路径**，不是 jsdelivr：jsdelivr 的默认分支/无别名路径
-有 12 小时长缓存，purge 也不能保证边缘节点即时回填，会出现「CI 全绿但订阅源停在旧版」。
-github.com 域在用户下载器里已实证可达（历版 APK 都从该域下载成功），raw 路径没有
-12h 长缓存，链接固定不用每版换。GitHub Pages 作为备用，不参与自检。
-订阅链接：https://github.com/zjh1934/nianbai-apk/raw/main/updates.atom
+订阅链接固定用 **`@main` 别名**，不用无别名写法：jsdelivr 的默认分支路径有 12h
+长缓存，无别名解析到「默认分支最新 commit」时边缘节点不一定即时回填（v0.1.9 实测无别名
+停在 v0.1.8、@main 已是 v0.1.9）。`@main` 是 CI 每次 purge 的第一种形式，发版时会被
+主动刷新；自检连续 6 轮验它，不再是「CI 全绿但订阅源停旧版」。链接固定不用每版换。
+订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
 """
 import base64
 import datetime
@@ -26,7 +26,7 @@ PAT = os.environ.get("DIST_PAT") or os.environ.get("GH_PAT") or ""
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VER = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 APK_NAME = f"nianbai-v{VER}.apk"
-FEED_URL = f"https://github.com/{OWNER}/{DIST}/raw/main/updates.atom"
+FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
 APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"
 RELEASE_APK = (
     f"https://github.com/{OWNER}/{SRC}/releases/download/v{VER}/{APK_NAME}"
