@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 10' not in g:
-    errs.append('versionCode 未递增到 10')
+if 'versionCode = 11' not in g:
+    errs.append('versionCode 未递增到 11')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.9':
-    errs.append('版本号不是 0.1.9')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.10':
+    errs.append('版本号不是 0.1.10')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -186,14 +186,14 @@ for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'detectHoriz
     if a not in swipe:
         errs.append('横滑机制缺 ' + a)
 for a in ['class HomeScrollTracker', 'fun slotY()', 'fun collapse()', 'fun heroScroll()',
-          'max(tracker.slotY(), pinPx)', 'KEY_HERO', 'KEY_TABS',
+          'pinFullPx * tracker.collapse()', 'KEY_HERO', 'KEY_TABS', 'KEY_TAIL',
           'nestedScroll(coordinator.nestedScrollConnection)',
           'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
           'TaskDemoRow(', 'TbSwipeAction("播放 / 继续"', 'TbSwipeAction("删除任务"']:
     if a not in pages:
         errs.append('首页塌缩/吸顶/横滑缺 ' + a)
 for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
-             'stickyHeader', 'B/s', 'v0.1.8.apk']:
+             'stickyHeader', 'B/s', 'v0.1.8.apk', 'max(tracker.slotY(), pinPx)']:
     if dead in pages or dead in swipe:
         errs.append('首页残留旧元素/不该照搬的东西 ' + dead)
 if '"首页"' in chrome:
@@ -203,7 +203,18 @@ if '展开' not in pages or '收起' not in pages:
 if 'verticalScroll(textScroll)' not in pages:
     errs.append('展开态全文不能上下滑')
 
+# ── v0.1.10：松手二元吸附 + pin 联动 + 吸顶实底 + 短列表补白（修「上下同一个模块」） ──
+for a in ['fun snapDelta()', 'fun tailNeed()', 'snapshotFlow { tracker.tailNeed() }',
+          'snapshotFlow { listState.isScrollInProgress }', 'listState.animateScrollBy(delta)',
+          'pinFullPx * tracker.collapse()', 'drawBehind {', 'val stuck =',
+          'drawRect(', 'color = bgColor', 'KEY_TAIL', 'tailPx.toDp()',
+          'alpha = (1f - min(1f, sc / (0.8f * h))).coerceIn(0f, 1f)']:
+    if a not in pages:
+        errs.append('二元吸附/顶部模块硬边界缺 ' + a)
+if 'translationY = max(tracker.slotY(), pin)' not in pages:
+    errs.append('分面覆盖层缺 slotY/pin 定位')
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.9 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab')
+print('OK · 四模型 / 固定包名 / 0.1.10 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附')
