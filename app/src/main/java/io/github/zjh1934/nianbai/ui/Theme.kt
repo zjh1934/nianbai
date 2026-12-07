@@ -1,0 +1,175 @@
+package io.github.zjh1934.nianbai.ui
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+
+val Blue = Color(0xFF3B82F6)
+val BlueHi = Color(0xFF2563EB)
+val BlueLo = Color(0xFFDBEAFE)
+val Paper = Color(0xFFF4F5F7)
+val PaperDark = Color(0xFF0E1117)
+val CardDark = Color(0xFF1C212B)
+val Ink = Color(0xFF0E1116)
+val InkDark = Color(0xFFECEEF2)
+val Muted = Color(0xFF525866)
+val Hair = Color(0xFFE2E5EA)
+val Good = Color(0xFF0E9F6E)
+val Warn = Color(0xFFD97706)
+
+@Composable
+fun NianBaiTheme(content: @Composable () -> Unit) {
+    val dark = isSystemInDarkTheme()
+    MaterialTheme(
+        colorScheme = if (dark) {
+            darkColorScheme(
+                primary = Blue, background = PaperDark, surface = CardDark,
+                onSurface = InkDark, onBackground = InkDark
+            )
+        } else {
+            lightColorScheme(
+                primary = Blue, background = Paper, surface = Color.White,
+                onSurface = Ink, onBackground = Ink
+            )
+        },
+        content = content
+    )
+}
+
+/** 全部图标几何自绘：零图标库依赖，也不复制任何第三方素材。 */
+enum class GlyphKind {
+    HOME, MIXER, TASKS, MORE, PLAY, PAUSE, PLUS, ARROW_DOWN,
+    FILE, CLIPBOARD, SLIDERS, SEARCH, PREV, NEXT, CHECK
+}
+
+@Composable
+fun Glyph(kind: GlyphKind, tint: Color, iconSize: Dp = 20.dp) {
+    Canvas(modifier = Modifier.size(iconSize)) {
+        val w = iconSize.toPx()
+        val h = w
+        val sw = w * 0.085f
+        val stroke = Stroke(width = sw)
+        when (kind) {
+            GlyphKind.HOME -> {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.10f, h * 0.50f)
+                        lineTo(w * 0.50f, h * 0.14f)
+                        lineTo(w * 0.90f, h * 0.50f)
+                        moveTo(w * 0.24f, h * 0.42f)
+                        lineTo(w * 0.24f, h * 0.88f)
+                        lineTo(w * 0.76f, h * 0.88f)
+                        lineTo(w * 0.76f, h * 0.42f)
+                    }, color = tint, style = stroke
+                )
+            }
+            GlyphKind.MIXER -> {
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.30f), androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.30f), sw)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.55f), androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.55f), sw)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.12f, h * 0.80f), androidx.compose.ui.geometry.Offset(w * 0.88f, h * 0.80f), sw)
+                drawCircle(tint, radius = w * 0.09f, center = androidx.compose.ui.geometry.Offset(w * 0.34f, h * 0.30f))
+                drawCircle(tint, radius = w * 0.09f, center = androidx.compose.ui.geometry.Offset(w * 0.68f, h * 0.55f))
+                drawCircle(tint, radius = w * 0.09f, center = androidx.compose.ui.geometry.Offset(w * 0.46f, h * 0.80f))
+            }
+            GlyphKind.TASKS -> {
+                for (i in 0..2) {
+                    val y = h * (0.28f + i * 0.24f)
+                    drawCircle(tint, radius = w * 0.055f, center = androidx.compose.ui.geometry.Offset(w * 0.20f, y))
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.36f, y), androidx.compose.ui.geometry.Offset(w * 0.86f, y), sw)
+                }
+            }
+            GlyphKind.MORE -> {
+                for (r in 0..1) for (c in 0..1) {
+                    drawRect(
+                        tint,
+                        topLeft = androidx.compose.ui.geometry.Offset(w * (0.18f + c * 0.42f), h * (0.18f + r * 0.42f)),
+                        size = androidx.compose.ui.geometry.Size(w * 0.26f, h * 0.26f),
+                        style = stroke
+                    )
+                }
+            }
+            GlyphKind.PLAY -> {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.30f, h * 0.18f)
+                        lineTo(w * 0.84f, h * 0.50f)
+                        lineTo(w * 0.30f, h * 0.82f)
+                        close()
+                    }, color = tint
+                )
+            }
+            GlyphKind.PAUSE -> {
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.28f, h * 0.20f), size = androidx.compose.ui.geometry.Size(w * 0.16f, h * 0.60f))
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.58f, h * 0.20f), size = androidx.compose.ui.geometry.Size(w * 0.16f, h * 0.60f))
+            }
+            GlyphKind.PLUS -> {
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.22f), androidx.compose.ui.geometry.Offset(w * 0.50f, h * 0.78f), sw * 1.3f)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.22f, h * 0.50f), androidx.compose.ui.geometry.Offset(w * 0.78f, h * 0.50f), sw * 1.3f)
+            }
+            GlyphKind.ARROW_DOWN -> {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.24f, h * 0.40f)
+                        lineTo(w * 0.50f, h * 0.66f)
+                        lineTo(w * 0.76f, h * 0.40f)
+                    }, color = tint, style = stroke
+                )
+            }
+            GlyphKind.FILE -> {
+                drawPath(
+                    Path().apply {
+                        moveTo(w * 0.24f, h * 0.14f)
+                        lineTo(w * 0.62f, h * 0.14f)
+                        lineTo(w * 0.80f, h * 0.32f)
+                        lineTo(w * 0.80f, h * 0.86f)
+                        lineTo(w * 0.24f, h * 0.86f)
+                        close()
+                    }, color = tint, style = stroke
+                )
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.62f, h * 0.14f), androidx.compose.ui.geometry.Offset(w * 0.62f, h * 0.34f), sw)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.62f, h * 0.34f), androidx.compose.ui.geometry.Offset(w * 0.80f, h * 0.34f), sw)
+            }
+            GlyphKind.CLIPBOARD -> {
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.22f), size = androidx.compose.ui.geometry.Size(w * 0.52f, h * 0.62f), style = stroke)
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.38f, h * 0.14f), size = androidx.compose.ui.geometry.Size(w * 0.24f, h * 0.14f))
+            }
+            GlyphKind.SLIDERS -> {
+                for (i in 0..1) {
+                    val y = h * (0.36f + i * 0.30f)
+                    drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.12f, y), androidx.compose.ui.geometry.Offset(w * 0.88f, y), sw)
+                    drawCircle(tint, radius = w * 0.10f, center = androidx.compose.ui.geometry.Offset(w * (0.36f + i * 0.30f), y))
+                }
+            }
+            GlyphKind.SEARCH -> {
+                drawCircle(tint, radius = w * 0.26f, center = androidx.compose.ui.geometry.Offset(w * 0.44f, h * 0.44f), style = stroke)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.63f, h * 0.63f), androidx.compose.ui.geometry.Offset(w * 0.84f, h * 0.84f), sw)
+            }
+            GlyphKind.PREV -> {
+                drawPath(Path().apply {
+                    moveTo(w * 0.70f, h * 0.20f); lineTo(w * 0.32f, h * 0.50f); lineTo(w * 0.70f, h * 0.80f); close()
+                }, color = tint)
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.24f, h * 0.20f), size = androidx.compose.ui.geometry.Size(w * 0.09f, h * 0.60f))
+            }
+            GlyphKind.NEXT -> {
+                drawPath(Path().apply {
+                    moveTo(w * 0.30f, h * 0.20f); lineTo(w * 0.68f, h * 0.50f); lineTo(w * 0.30f, h * 0.80f); close()
+                }, color = tint)
+                drawRect(tint, topLeft = androidx.compose.ui.geometry.Offset(w * 0.68f, h * 0.20f), size = androidx.compose.ui.geometry.Size(w * 0.09f, h * 0.60f))
+            }
+            GlyphKind.CHECK -> {
+                drawPath(Path().apply {
+                    moveTo(w * 0.20f, h * 0.52f); lineTo(w * 0.42f, h * 0.74f); lineTo(w * 0.82f, h * 0.28f)
+                }, color = tint, style = stroke)
+            }
+        }
+    }
+}

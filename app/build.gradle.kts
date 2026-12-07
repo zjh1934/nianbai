@@ -1,22 +1,47 @@
 plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
+    alias(libs.plugins.android.application)
+    alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
-// 固定包名：首次发版前可改，之后不可改（换包名 = 全新 App，不能覆盖安装）。
-// 见 docs 立项规格 §1。namespace 与 applicationId 必须同值。
+// 固定包名：首次发版后不可改（换包名 = 全新 App，不能覆盖安装）。
 val appId = "io.github.zjh1934.nianbai"
+val appVersion = rootProject.file("version.txt").readText().trim()
+    .ifBlank { error("version.txt 为空") }
 
 android {
     namespace = appId
     compileSdk = 35
-
     defaultConfig {
         applicationId = appId
         minSdk = 26
         targetSdk = 35
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a") }
     }
+    buildTypes {
+        debug { isMinifyEnabled = false }
+        release { isMinifyEnabled = false }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+dependencies {
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.ui)
+    implementation(libs.androidx.ui.graphics)
+    implementation(libs.androidx.ui.tooling.preview)
+    implementation(libs.androidx.material3)
+    implementation(libs.kotlinx.coroutines.android)
+    debugImplementation(libs.androidx.ui.tooling)
+    debugImplementation(libs.androidx.ui.test.manifest)
 }

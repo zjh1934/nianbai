@@ -1,16 +1,71 @@
-name: ci
-on: [push, pull_request]
+name: 念白 · 构建空壳 APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: nianbai-build
+  cancel-in-progress: false
+
 jobs:
-  skeleton:
+  build:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
-      - name: 契约自检（G-0 骨架）
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: 契约自检
+        run: python3 scripts/check_contracts.py
+
+      - name: 真编译 assembleDebug
+        run: gradle assembleDebug --no-daemon --stacktrace
+
+      - name: 安装包改名
         run: |
-          python3 - <<'PY'
-          import json, pathlib
-          m = json.loads(pathlib.Path('contracts/model-manifest.json').read_text())
-          assert len(m['models']) == 4, '四文件契约'
-          assert m['models'][0]['sha256'].startswith('1883beee'), '底座校验值'
-          print('contract OK', [x['file'] for x in m['models']])
-          PY
+          V="$(cat version.txt)"
+          cp app/build/outputs/apk/debug/app-debug.apk "nianbai-v${V}.apk"
+          ls -l "nianbai-v${V}.apk"
+          echo "V=${V}" >> "$GITHUB_ENV"
+
+      - name: 发布 Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.V }}
+          name: 念白 v${{ env.V }} · 界面空壳
+          body: |
+            ## 念白 v0.1.0 · 界面空壳
+
+            绿地重写的第一个可安装包。**只定界面与交互，不接任何业务功能**。
+
+            - 底部 4 个 Tab：首页 / 调音台 / 任务 / 更多；右下角独立加号（与坞分开 70dp）
+            - 加号短按 → 底部输入页（输入框 + 一键粘贴 + 清除 + 合成占位）
+            - 加号长按 380ms → 扇形两项：上面「粘贴去合成」，下面「浏览文件 · 导入电子书」
+            - 首页左上角作用域下拉（全部 / 输入朗读 / 粘贴朗读 / 远端请求 / 电子书），右侧吞吐与实时预览区，下面一个输入框
+            - 调音台整页铺开，不再用悬浮窗
+            - 任务页留好下载管理式分面（G-5 接横滑 / 长按 / 多选 / 请求分面）
+            - 更多页收纳设置 / 关于 / 跨网中继 / 远端请求等
+            - 右上角播放器：四个页面常驻入口
+
+            名字「念白」、固定包名 `io.github.zjh1934.nianbai`、logo「开卷成声」、蓝 #3B82F6 主题。
+            老「听本」冻结为只读考古层，停在 1.1.84，本包**不能覆盖安装**老版本。
+
+            本包权限只有 VIBRATE；无网络、无文件读写、无模型、无合成。所有按钮为占位提示。
+          files: nianbai-v${{ env.V }}.apk
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
