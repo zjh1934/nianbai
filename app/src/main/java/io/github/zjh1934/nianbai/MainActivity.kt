@@ -65,11 +65,10 @@ private fun AppShell() {
 
     var tab by rememberSaveable { mutableStateOf(0) }
     var scope by rememberSaveable { mutableStateOf("全部") }
-    var scopeSheetOpen by remember { mutableStateOf(false) }
-    var sheetOpen by remember { mutableStateOf(false) }
+    // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse | player）。
+    // 旧版五个 bool 各自为政，短按后立刻长按会叠出两层 scrim。
+    var overlay by rememberSaveable { mutableStateOf("") }
     var prefill by remember { mutableStateOf("") }
-    var playerOpen by remember { mutableStateOf(false) }
-    var browseOpen by remember { mutableStateOf(false) }
 
     fun toast(msg: String) {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
@@ -77,17 +76,17 @@ private fun AppShell() {
 
     val scopes = listOf("全部", "输入朗读", "粘贴朗读", "远端请求", "电子书")
 
-    // 返回优先级：播放器 → 文件浏览 → 切换来源 → 扇形 → 底部输入 Sheet → 回首页。
-    BackHandler(
-        enabled = playerOpen || browseOpen || scopeSheetOpen || orb.fanOpen ||
-            sheetOpen || tab != 0
-    ) {
+    // 打开任何覆盖层前先把扇形与其余层收掉，保证 z 序里只有一个。
+    fun showOverlay(kind: String) {
+        orb.fanOpen = false
+        orb.hotIndex = -1
+        overlay = kind
+    }
+    // 返回：先收当前覆盖层 → 扇形 → 回首页。
+    BackHandler(enabled = overlay.isNotEmpty() || orb.fanOpen || tab != 0) {
         when {
-            playerOpen -> playerOpen = false
-            browseOpen -> browseOpen = false
-            scopeSheetOpen -> scopeSheetOpen = false
+            overlay.isNotEmpty() -> overlay = ""
             orb.fanOpen -> { orb.fanOpen = false; orb.hotIndex = -1 }
-            sheetOpen -> sheetOpen = false
             else -> tab = 0
         }
     }
@@ -107,7 +106,7 @@ private fun AppShell() {
             toast("剪贴板里没有文字")
         } else {
             prefill = got
-            sheetOpen = true
+            showOverlay("compose")
         }
     }
 
@@ -119,14 +118,14 @@ private fun AppShell() {
         Column(Modifier.fillMaxSize()) {
             AppTopBar(
                 scope = scope,
-                onScopeClick = { scopeSheetOpen = true },
-                onPlayer = { playerOpen = true }
+                onScopeClick = { showOverlay("scope") },
+                onPlayer = { showOverlay("player") }
             )
             Box(Modifier.weight(1f).fillMaxSize()) {
                 when (tab) {
                     0 -> HomePage(
                         scope = scope,
-                        onOpenSheet = { prefill = ""; sheetOpen = true },
+                        onOpenSheet = { prefill = ""; showOverlay("compose") },
                         onPasteSynth = { pasteIntoHomeBox() },
                         onToast = { toast(it) }
                     )
@@ -141,10 +140,10 @@ private fun AppShell() {
             tab = tab,
             onTab = { tab = it },
             orb = orb,
-            onOrbClick = { prefill = ""; sheetOpen = true },
+            onOrbClick = { prefill = ""; showOverlay("compose") },
             onOrbAction = { idx ->
                 when (idx) {
-                    0 -> browseOpen = true          // 下面：浏览文件 · 导入电子书
+                    0 -> showOverlay("browse")      // 下面：浏览文件 · 导入电子书
                     else -> pasteDirect()           // 上面：粘贴去合成
                 }
             },
@@ -155,27 +154,27 @@ private fun AppShell() {
         // 覆盖层在 safeDrawing 容器之外（最上层），各自处理系统栏内边距。
         OrbFanLayer(orb, Modifier.fillMaxSize())
         ScopeSwitchSheet(
-            open = scopeSheetOpen,
+            open = overlay == "scope",
             scope = scope,
             scopes = scopes,
             onScope = { scope = it },
-            onClose = { scopeSheetOpen = false },
+            onClose = { overlay = "" },
             onToast = { toast(it) }
         )
         ComposeSheet(
-            open = sheetOpen,
-            onClose = { sheetOpen = false },
+            open = overlay == "compose",
+            onClose = { overlay = "" },
             onToast = { toast(it) },
             prefill = prefill
         )
         BrowseOverlay(
-            open = browseOpen,
-            onClose = { browseOpen = false },
+            open = overlay == "browse",
+            onClose = { overlay = "" },
             onToast = { toast(it) }
         )
         PlayerOverlay(
-            open = playerOpen,
-            onClose = { playerOpen = false },
+            open = overlay == "player",
+            onClose = { overlay = "" },
             onToast = { toast(it) }
         )
     }

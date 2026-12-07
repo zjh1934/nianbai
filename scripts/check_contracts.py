@@ -47,6 +47,13 @@ for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
 chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
 if 'safeDrawingPadding' not in main:
     errs.append('主内容缺 safeDrawingPadding（Android 15+ 系统栏适配）')
+# 覆盖层单一互斥（举一反三：旧版五个 bool 会叠 scrim）
+if 'fun showOverlay' not in main or 'overlay == "compose"' not in main:
+    errs.append('覆盖层退回各自为政的多 bool')
+for dead in ['scopeSheetOpen', 'sheetOpen', 'playerOpen', 'browseOpen']:
+    if dead in main:
+        errs.append('残留旧覆盖层 bool ' + dead)
+
 if 'enableEdgeToEdge' not in main:
     errs.append('缺 enableEdgeToEdge')
 if 'navigationBarsPadding' not in chrome:
