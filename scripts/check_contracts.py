@@ -16,8 +16,8 @@ if m.get('synthesis_ready_modes') != ['voice_design', 'custom_voice', 'base']:
 g = (root / 'app/build.gradle.kts').read_text(encoding='utf-8')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.0':
-    errs.append('版本号不是 0.1.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.1':
+    errs.append('版本号不是 0.1.1')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
@@ -25,6 +25,16 @@ for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
     if anchor not in main:
         errs.append('壳层缺 ' + anchor)
 chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
+if 'safeDrawingPadding' not in main:
+    errs.append('主内容缺 safeDrawingPadding（Android 15+ 系统栏适配）')
+if 'enableEdgeToEdge' not in main:
+    errs.append('缺 enableEdgeToEdge')
+if 'navigationBarsPadding' not in chrome:
+    errs.append('底部 Sheet 缺 navigationBarsPadding')
+if 'DropdownMenu' in chrome:
+    errs.append('左上角又退回锚定下拉菜单了')
+if 'ScopeSwitchSheet' not in chrome:
+    errs.append('缺切换来源底部 Sheet')
 if 'withTimeoutOrNull(380L)' not in chrome:
     errs.append('球长按 380ms 被改')
 if 'padding(end = 70.dp)' not in chrome:
@@ -33,4 +43,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留')
+print('OK · 四模型 / 固定包名 / 0.1.1 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配')

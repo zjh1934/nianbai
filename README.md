@@ -4,19 +4,19 @@
 
 - 名字：**念白**（戏曲里「把文字念成声音」那一段，贴 Qwen voice_design）
 - 固定包名：`io.github.zjh1934.nianbai`
-- 版本：`0.1.0`（新仓起点，不继承「听本」1.1.84）
+- 版本：`0.1.1`（新仓起点，不继承「听本」1.1.84）
 - Logo：「开卷成声」几何自绘，含 Android 12+ 自适应图标
 - 主题：蓝 `#3B82F6` + 冷中性底 `#F4F5F7`
 - 模型：`Serveurperso/Qwen3-TTS-GGUF` Q8_0，一份共用底座 + 三份模式主文件，权重用户自行导入、不进 APK
 - 界面骨架：4 Tab（首页 / 调音台 / 任务 / 更多）+ 右下独立加号；定义见 [`docs/界面骨架_v1.md`](docs/界面骨架_v1.md)
 
-> **v0.1.0 是界面空壳**：只定界面与交互，不接合成 / 网络 / 文件 / 模型 / 播放。所有按钮为占位提示。
+> **v0.1.1 是界面空壳**：只定界面与交互，不接合成 / 网络 / 文件 / 模型 / 播放。所有按钮为占位提示。
 > 老「听本」仓库已冻结为**只读考古层**，停在 1.1.84、不再发版。本仓只取它的契约与业务真值，不搬代码。
 > **换包名 = 全新 App，不能覆盖安装老版本**；老数据迁移 zip 通道在 G-7。
 
 ## 构建
 
-CI（GitHub Actions）用 JDK 17 + Gradle 8.9 真编译 `assembleDebug`，产出 `nianbai-v0.1.0.apk` 并发布 Release。
+CI（GitHub Actions）用 JDK 17 + Gradle 8.9 真编译 `assembleDebug`，产出 `nianbai-v0.1.1.apk` 并发布 Release。
 本地无 Android SDK 时可跑 `python3 scripts/check_contracts.py` 做契约自检。
 
 ## 路线
