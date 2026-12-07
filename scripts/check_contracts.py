@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 6' not in g:
-    errs.append('versionCode 未递增到 6')
+if 'versionCode = 7' not in g:
+    errs.append('versionCode 未递增到 7')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.5':
-    errs.append('版本号不是 0.1.5')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.6':
+    errs.append('版本号不是 0.1.6')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'TasksPage', 'MorePage', 'BottomChrome',
@@ -92,6 +92,23 @@ if '念一段' in pages:
 
 if 'DropdownMenu' in chrome:
     errs.append('左上角又退回锚定下拉菜单了')
+# 切换来源清单（按 12-07 22:50 截图）
+if 'val scopes = listOf("输入朗读", "电子书", "远端请求", "局域网请求")' not in main:
+    errs.append('来源清单顺序不对')
+for dead in ['"全部", "输入朗读"', '粘贴朗读", "远端请求', 'scopeRaw by rememberSaveable { mutableStateOf("全部") }']:
+    if dead in main:
+        errs.append('MainActivity 残留旧来源 ' + dead)
+for dead in ['"全部" to', '"粘贴朗读" to', '任务、制作设置与连接都会切换到所选来源',
+             '跨网中继经访问密钥连接', '添加来源']:
+    if dead in chrome:
+        errs.append('切换来源 Sheet 残留 ' + dead)
+for a in ['"局域网请求" to "局域网网关"', 'scopeRaw in scopes',
+          'androidx.compose.animation.fadeIn()']:
+    if a not in chrome and a != 'scopeRaw in scopes':
+        errs.append('切换来源 Sheet 缺 ' + a)
+if 'scopeRaw in scopes' not in main:
+    errs.append('缺老存档归一化')
+
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')
 # ── 覆盖层架构：照 FluxDown 源码 ──
@@ -116,4 +133,4 @@ if 'padding(end = 70.dp)' not in chrome:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.5 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度')
+print('OK · 四模型 / 固定包名 / 0.1.6 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单')

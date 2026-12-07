@@ -64,7 +64,8 @@ private fun AppShell() {
     val orb = rememberOrbState()
 
     var tab by rememberSaveable { mutableStateOf(0) }
-    var scope by rememberSaveable { mutableStateOf("全部") }
+    // 老版本存档里可能还留着已下线的来源名；归一化到当前列表首项，避免出现「一个都没选中」。
+    var scopeRaw by rememberSaveable { mutableStateOf("输入朗读") }
     // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse | player）。
     // 旧版五个 bool 各自为政，短按后立刻长按会叠出两层 scrim。
     var overlay by rememberSaveable { mutableStateOf("") }
@@ -74,7 +75,8 @@ private fun AppShell() {
         Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
     }
 
-    val scopes = listOf("全部", "输入朗读", "粘贴朗读", "远端请求", "电子书")
+    val scopes = listOf("输入朗读", "电子书", "远端请求", "局域网请求")
+    val scope = if (scopeRaw in scopes) scopeRaw else scopes.first()
 
     // 打开任何覆盖层前先把扇形与其余层收掉，保证 z 序里只有一个。
     fun showOverlay(kind: String) {
@@ -157,14 +159,12 @@ private fun AppShell() {
             open = overlay == "scope",
             scope = scope,
             scopes = scopes,
-            onScope = { scope = it },
-            onClose = { overlay = "" },
-            onToast = { toast(it) }
+            onScope = { scopeRaw = it },
+            onClose = { overlay = "" }
         )
         ComposeSheet(
             open = overlay == "compose",
             onClose = { overlay = "" },
-            onToast = { toast(it) },
             prefill = prefill
         )
         BrowseOverlay(

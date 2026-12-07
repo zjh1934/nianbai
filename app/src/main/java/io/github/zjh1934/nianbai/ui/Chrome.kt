@@ -160,8 +160,7 @@ fun AppTopBar(
 
 /**
  * 下载器 `HostSwitchSheet` 的同构空壳：
- * 标题 + 副标题 + 一张玻璃卡（每行：图标 / 名称 / 副标题 / 在线点 + 勾，当前项蓝底选中）
- * + 脚注 + 底部全宽「＋ 添加来源」。点某行＝切换并收起。
+ * 标题 + 一张卡（每行：图标 / 名称 / 副标题 / 在线点 + 勾，当前项蓝底选中）。点某行＝切换并收起。
  */
 @Composable
 fun ScopeSwitchSheet(
@@ -170,21 +169,28 @@ fun ScopeSwitchSheet(
     scopes: List<String>,
     onScope: (String) -> Unit,
     onClose: () -> Unit,
-    onToast: (String) -> Unit,
 ) {
-    AnimatedVisibility(
-        visible = open,
-        enter = slideInVertically { it },
-        exit = slideOutVertically { it }
-    ) {
-        Box(Modifier.fillMaxSize()) {
+    // 与短按输入页一致：遮罩原地淡入淡出，只有面板滑入滑出。
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = open,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()
+        ) {
             Box(
                 Modifier.fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.28f))
                     .clickable { onClose() }
             )
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
             Column(
-                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                Modifier.fillMaxWidth()
                     // Android 15+ edge-to-edge：底部 Sheet 避开三键导航与键盘
                     .navigationBarsPadding().imePadding()
                     .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
@@ -198,13 +204,10 @@ fun ScopeSwitchSheet(
                         .align(Alignment.CenterHorizontally)
                 )
                 Spacer(Modifier.height(14.dp))
-                Row(verticalAlignment = Alignment.Top) {
-                    Column(Modifier.weight(1f)) {
-                        Text("切换来源", fontSize = 21.sp, fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface)
-                        Spacer(Modifier.height(4.dp))
-                        Text("任务、制作设置与连接都会切换到所选来源", fontSize = 12.sp, color = Muted)
-                    }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("切换来源", fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.weight(1f))
                     Box(
                         Modifier.size(34.dp).clip(CircleShape)
                             .background(MaterialTheme.colorScheme.background)
@@ -222,11 +225,10 @@ fun ScopeSwitchSheet(
                         .border(0.5.dp, Hair, RoundedCornerShape(18.dp))
                 ) {
                     val subtitles = mapOf(
-                        "全部" to "本机与所有连接",
                         "输入朗读" to "手动输入的一段文字",
-                        "粘贴朗读" to "剪贴板直接开念",
-                        "远端请求" to "跨网中继 / 局域网网关",
-                        "电子书" to "导入的书本章节"
+                        "电子书" to "导入的书本章节",
+                        "远端请求" to "跨网中继",
+                        "局域网请求" to "局域网网关"
                     )
                     scopes.forEachIndexed { i, s ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
@@ -259,27 +261,6 @@ fun ScopeSwitchSheet(
                                 Glyph(GlyphKind.CHECK, BlueHi, 20.dp)
                             }
                         }
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "跨网中继经访问密钥连接；远端请求经局域网网关转发。本机可完整管理其任务与设置。",
-                    fontSize = 11.sp, color = Muted
-                )
-                Spacer(Modifier.height(16.dp))
-                Box(
-                    Modifier.fillMaxWidth().height(50.dp)
-                        .clip(RoundedCornerShape(25.dp))
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, Blue, RoundedCornerShape(25.dp))
-                        .clickable { onToast("空壳：添加来源在 G-2 接入") },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Glyph(GlyphKind.PLUS, BlueHi, 18.dp)
-                        Spacer(Modifier.width(8.dp))
-                        Text("添加来源", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                            color = BlueHi)
                     }
                 }
             }
