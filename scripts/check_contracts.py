@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 12' not in g:
-    errs.append('versionCode 未递增到 12')
+if 'versionCode = 13' not in g:
+    errs.append('versionCode 未递增到 13')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.11':
-    errs.append('版本号不是 0.1.11')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.12':
+    errs.append('版本号不是 0.1.12')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -239,7 +239,22 @@ for dead in ['listState.animateScrollBy(delta)',
     if dead in pages:
         errs.append('退回 0.1.10 突兀写法 ' + dead)
 
+# ── v0.1.12：分面缩为 3 个 / 非书籍块数合并进展示文本块 / 删「演示 3」胶囊 ──
+if 'private val FACETS = listOf("全部 3", "合成中 0", "已完成 3")' not in pages:
+    errs.append('分面没缩成 3 个')
+for a in ['Column(horizontalAlignment = Alignment.End) {',
+          'Text("$DEMO_DOING / $DEMO_TOTAL 块", fontSize = 11.sp',
+          'Text("第 3 章", fontSize = CHAPTER_SP',
+          'if (isBook) {']:
+    if a not in pages:
+        errs.append('合并块数/书籍页保留缺 ' + a)
+for dead in ['排队 0', '请求 0', '失败 0', '演示 3', '"正在合成"',
+             'else "$DEMO_DOING / $DEMO_TOTAL 块"',
+             'if (isBook) "第 3 章" else "正在合成"']:
+    if dead in pages:
+        errs.append('v0.1.12 残留旧元素 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.11 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡')
+print('OK · 四模型 / 固定包名 / 0.1.12 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数')

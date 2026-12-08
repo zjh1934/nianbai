@@ -127,7 +127,7 @@ private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把�
     "殿上塑着一尊金甲山神，两边一个判官一个小鬼，林冲把枪和酒葫芦放在纸堆上。" +
     "正吃时，只听得外面必必剥剥地爆响，林冲跳起身来就壁缝里看时，只见草料场里火起。"
 
-private val FACETS = listOf("全部 3", "合成中 0", "排队 0", "已完成 3", "请求 0", "失败 0")
+private val FACETS = listOf("全部 3", "合成中 0", "已完成 3")
 
 /** 首页滚动追踪：照参考 ListTracker，全部在 graphicsLayer / draw 阶段读，不触发重组。 */
 @androidx.compose.runtime.Stable
@@ -269,14 +269,9 @@ fun HomePage(
             item(key = "group") {
                 Row(
                     Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        Modifier.clip(CircleShape).background(MaterialTheme.colorScheme.surface)
-                            .border(0.5.dp, Hair, CircleShape)
-                            .padding(horizontal = 12.dp, vertical = 7.dp)
-                    ) { Text("演示 3", fontSize = 12.sp, color = Muted) }
-                    Spacer(Modifier.weight(1f))
                     Text("3 个任务", fontSize = 12.sp, color = Muted)
                 }
             }
@@ -448,7 +443,9 @@ private fun TaskDemoRow(
 
 /**
  * 四种来源共用同一张实时预览卡。差异只在数据层：
- * 电子书＝书名 + 切书；其余三种＝正文一行 + 展开（不写「输入朗读」那种废话）。
+ * 电子书＝书名 + 切书 + 章名/段数行（**v0.1.12 不动**）；
+ * 其余三种＝正文一行 + 展开（不写「输入朗读」那种废话），**块数合并进展示文本块的右侧列**，
+ * 不再有横跨整卡的「正在合成 ｜ 10/76 块」独立状态行。
  * 展开＝全部文本，卡片总高 [CARD_H] 固定，文字区变高、块区视口变矮，任务管理不移位。
  */
 @Composable
@@ -456,7 +453,7 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
     var expanded by remember { mutableStateOf(false) }
     val textScroll = rememberScrollState()
     val gridScroll = rememberScrollState()
-    val subRight = if (isBook) "$DEMO_DOING / $DEMO_TOTAL 段" else "$DEMO_DOING / $DEMO_TOTAL 块"
+    val subRight = "$DEMO_DOING / $DEMO_TOTAL 段"
 
     Box(
         Modifier.fillMaxWidth().height(CARD_H)
@@ -491,12 +488,19 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
                             modifier = Modifier.weight(1f))
                     }
                     Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.background)
-                            .clickable { expanded = !expanded }
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) { Text(if (expanded) "收起" else "展开", fontSize = 12.sp, color = BlueHi) }
+                    // 红圈那行删掉后，「10 / 76 块」不再横跨整卡单独占一行，
+                    // 合并进「展示文本这一块」的右侧列：上展开键、下块数小字。
+                    Column(horizontalAlignment = Alignment.End) {
+                        Box(
+                            Modifier.clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.background)
+                                .clickable { expanded = !expanded }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) { Text(if (expanded) "收起" else "展开", fontSize = 12.sp, color = BlueHi) }
+                        Spacer(Modifier.height(6.dp))
+                        Text("$DEMO_DOING / $DEMO_TOTAL 块", fontSize = 11.sp,
+                            color = BlueHi, maxLines = 1)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -506,13 +510,15 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
                     .clip(CircleShape).background(Blue))
             }
             Spacer(Modifier.height(10.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(if (isBook) "第 3 章" else "正在合成", fontSize = CHAPTER_SP,
-                    fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
-                    maxLines = 1, modifier = Modifier.weight(1f))
-                Text(subRight, fontSize = 14.sp, color = BlueHi, maxLines = 1)
+            if (isBook) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("第 3 章", fontSize = CHAPTER_SP,
+                        fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1, modifier = Modifier.weight(1f))
+                    Text(subRight, fontSize = 14.sp, color = BlueHi, maxLines = 1)
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(10.dp))
             Box(Modifier.fillMaxWidth().weight(1f)) {
                 Column(Modifier.fillMaxWidth().verticalScroll(gridScroll)) {
                     val rows = (DEMO_TOTAL + GRID_COLS - 1) / GRID_COLS
@@ -651,7 +657,7 @@ fun MixerPage(onToast: (String) -> Unit) {
 @Composable
 fun TaskSection(scope: String, onToast: (String) -> Unit, modifier: Modifier = Modifier) {
     var facet by remember { mutableStateOf(0) }
-    val facets = listOf("全部 0", "合成中 0", "排队 0", "已完成 0", "请求 0", "失败 0")
+    val facets = listOf("全部 0", "合成中 0", "已完成 0")
     Column(modifier.fillMaxWidth()) {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),

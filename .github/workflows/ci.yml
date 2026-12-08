@@ -107,20 +107,16 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 念白 v${{ env.V }} · 上滑手感（弹簧过渡）
+          name: 念白 v${{ env.V }} · 三分面与块数合并
           body: |
-            ## 念白 v0.1.11 · 修「上滑突兀」
+            ## 念白 v0.1.12 · 按真机截图标注收界面
 
-            0.1.10 能吸附但生硬：把参考的弹簧机制换成了线性/默认动画。重读 `FluxMotion` / `ChromeInternal` / `ListTracker` 后逐条对齐：
+            - **分面缩为 3 个**：全部 / 合成中 / 已完成，删掉「排队 / 请求 / 失败」
+            - **红圈那行删掉**：非书籍来源不再有横跨整卡的「正在合成 ｜ 10 / 76 块」独立状态行；「10 / 76 块」合并进「展示文本这一块」的右侧列（上展开键、下块数小字）
+            - **书籍页不动**：电子书来源仍保留「第 3 章 ｜ 10 / 76 段」行与书名 + 切书，不改
+            - **「演示 3」胶囊删除**：所有来源页都删，右侧「3 个任务」保留
 
-            - **细条出入场**：改成 `rememberChromePresence` 同构——0.55 阈值触发布尔，`fluid` 弹簧（380f / 0.78f）把 0→1 跑完，`chromeFade` 的 alpha / translateY(-14dp) / scale(0.96→1) / pivotY=0 全由弹簧 progress 驱动；退场结束后移出组合。不再是逐帧线性跟 `collapse`
-            - **松手吸附**：`animateScrollBy(delta, page)`，`page` = 420f / 阻尼 1.0，**临界阻尼无回弹**，替换 Compose 默认 spring
-            - **大卡淡出**：回到参考系数 `1 - 0.85 * min(1, s/(0.8h))`，保留 0.15 残影缓慢淡出，与细条弹簧入场交叠才自然（0.1.10 改成到 0 完全消失）
-            - **`slotY` 补基准**：`slot.offset - origin + topInsetPx`，origin 是静止时页头项 offset；`max(slotY, pin)` 交接处不再「咔」一下
-            - **`pin` 补常数项**：`topInsetPx + 54dp * collapse`（参考 54dp，不是 56dp）
-            - **吸顶底**：canvas alpha 0.88 × `stuck`，8dp 渐入只在真正吸顶后显底；补白高度只增不减冻结，滚动中布局不跳
-
-            两个模块仍物理分开（列表外顶部模块 / 列表内内容模块），硬边界保留。固定签名，直接覆盖 0.1.10。仍是界面空壳。
+            v0.1.11 的弹簧上滑手感（fluid 380/0.78 细条入场、page 420/1.0 临界阻尼吸附、大卡 0.85 淡出）与四 Tab 结构全部保留。固定签名，直接覆盖 0.1.11。仍是界面空壳。
           files: nianbai-v${{ env.V }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
