@@ -182,10 +182,10 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
      * v0.6.0 · 调音台「试听一句」：用当前全部参数立刻合成一句并回调 WAV 路径，
      * 不建任务、不进队列、不写 NbState；失败给出短码，队列该干嘛还干嘛。
      */
-    fun preview(text: String, scope: String = "输入朗读", done: (Boolean, String?) -> Unit) {
+    fun preview(text: String, useScope: String = "输入朗读", done: (Boolean, String?) -> Unit) {
         scope.launch {
             val s = repo.state.value
-            val backend = backendFor(scope)
+            val backend = backendFor(useScope)
             val out = File(audioDir, "preview.wav")
             try { if (out.exists()) out.delete() } catch (_: Throwable) { }
             val t0 = System.currentTimeMillis()

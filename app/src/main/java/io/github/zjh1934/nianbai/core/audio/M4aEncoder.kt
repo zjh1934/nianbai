@@ -17,7 +17,8 @@ import java.nio.ByteOrder
 object M4aEncoder {
     data class WavHead(val rate: Int, val channels: Int, val dataOffset: Int, val dataLen: Long)
 
-    private fun head(f: File): WavHead? = try {
+    private fun head(f: File): WavHead? {
+        return try {
         val b = f.readBytes()
         if (b.size < 44 || String(b, 0, 4, Charsets.US_ASCII) != "RIFF" ||
             String(b, 8, 4, Charsets.US_ASCII) != "WAVE") null
@@ -42,7 +43,8 @@ object M4aEncoder {
             }
             if (off < 0) null else WavHead(rate, ch.coerceIn(1, 2), off, len)
         }
-    } catch (_: Throwable) { null }
+        } catch (_: Throwable) { null }
+    }
 
     fun encode(ctx: android.content.Context, wav: File, out: File): Boolean {
         val h = head(wav) ?: return false
