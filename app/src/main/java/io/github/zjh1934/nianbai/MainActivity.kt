@@ -82,7 +82,8 @@ import io.github.zjh1934.nianbai.ui.PlayerPage
 import io.github.zjh1934.nianbai.ui.ReadPage
 import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
 import io.github.zjh1934.nianbai.ui.VoiceModeSwitchSheet
-import io.github.zjh1934.nianbai.ui.MixerDraft
+import io.github.zjh1934.nianbai.core.derive.VoiceProfile
+import io.github.zjh1934.nianbai.core.derive.VoiceProfiles
 import io.github.zjh1934.nianbai.core.tts.VoiceModes
 import io.github.zjh1934.nianbai.core.tts.PreviewText
 import io.github.zjh1934.nianbai.ui.SimpleOverlay
@@ -150,29 +151,19 @@ private fun AppShell() {
     var keepAliveOpen by remember { mutableStateOf(false) }
     // 导入 GGUF 后强制刷新调音台 / 更多页的权重齐备状态
     var modelTick by remember { mutableStateOf(0) }
-    // 0.7.5 · 调音台草稿提到这里，右上角「保存」与页面共用同一份，不各存一份。
-    var mixerDraft by remember {
-        mutableStateOf(MixerDraft(
-            mode = state.voiceMode, lang = state.params.lang,
-            desc = state.extraInstruct, speaker = state.speaker, preset = state.presetId,
-            previewText = state.previewText,
-        ))
-    }
+    // 0.7.7 · 三种模式各一份草稿，切模式先存当前草稿再载入目标那一套，未保存的编辑不丢。
+    var mixerDrafts by remember { mutableStateOf(VoiceProfiles.decode(state.profiles, state)) }
+    LaunchedEffect(state.profiles) { mixerDrafts = VoiceProfiles.decode(state.profiles, state) }
+    fun currentDraft(): VoiceProfile = mixerDrafts[repo.state.value.voiceMode]
+        ?: VoiceProfiles.snapshot(repo.state.value)
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
-    /** 把草稿一次性写进唯一真值：右上角「保存」与「试听」都先走这里。 */
-    fun applyMixer() {
-        repo.setVoiceMode(mixerDraft.mode)
-        repo.setSpeaker(mixerDraft.speaker)
-        repo.setPreset(mixerDraft.preset)
-        repo.setExtraInstruct(mixerDraft.desc)
-        repo.setParams(state.params.copy(lang = mixerDraft.lang))
-        repo.setPreviewText(mixerDraft.previewText)
-    }
+    /** 把当前模式这份档案写进唯一真值：右上角「保存」与「试听」都先走这里。 */
+    fun applyMixer() { repo.saveProfile(currentDraft()) }
     fun saveMixer() {
         applyMixer()
-        EventLog.i(ctx, EventLog.Tag.UI, "MIXER_SAVE", "mode=${mixerDraft.mode}")
+        EventLog.i(ctx, EventLog.Tag.UI, "MIXER_SAVE", "mode=${repo.state.value.voiceMode}")
         toast("已保存")
     }
 
@@ -422,7 +413,10 @@ private fun AppShell() {
             val b = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
             if (b.size < 44 || String(b, 0, 4, Charsets.US_ASCII) != "RIFF") { toast("需要未压缩 WAV"); return@rememberLauncherForActivityResult }
             val out = File(ctx.filesDir, "voice_ref.wav"); out.writeBytes(b)
-            repo.setVoiceRef(out.absolutePath); toast("参考音频已导入")
+            repo.setVoiceRef(out.absolutePath)
+            // 0.7.7 · 参考 WAV 属于 base 这一份档案，不写进另外两种模式。
+            repo.saveProfile(VoiceProfiles.snapshot(repo.state.value))
+            toast("已导入")
         } catch (t: Throwable) { toast("导入失败：${t.javaClass.simpleName}") }
     }
     val pickTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
@@ -519,7 +513,7 @@ private fun AppShell() {
                             toast(if (next) "已停止 · 当前块收尾后停" else "继续 · 队列接着合成")
                         },
                         // 0.7.5 · 调音台页：左上胶囊变音色模式，右上变保存
-                        modeLabel = if (tab == 1) VoiceModes.label(mixerDraft.mode) else null,
+                        modeLabel = if (tab == 1) VoiceModes.label(state.voiceMode) else null,
                         saveMode = tab == 1,
                         onSave = { saveMixer() }
                     )
@@ -541,8 +535,8 @@ private fun AppShell() {
                             )
                             1 -> MixerPage(
                                 repo = repo,
-                                draft = mixerDraft,
-                                onDraft = { mixerDraft = it },
+                                draft = currentDraft(),
+                                onDraft = { p -> mixerDrafts = mixerDrafts + (p.mode to p) },
                                 onToast = { toast(it) },
                                 onPreview = { applyMixer(); previewOnce() },
                                 onImportRef = { pickVoiceRef.launch(arrayOf("*/*")) },
@@ -621,10 +615,11 @@ private fun AppShell() {
             OrbFanLayer(orb, Modifier.fillMaxSize())
             // 0.7.5 · 调音台左上胶囊：三种音色模式，切了立刻生效（引擎按模式挑 talker）。
             VoiceModeSwitchSheet(
-                open = overlay == "voicemode", mode = mixerDraft.mode,
+                open = overlay == "voicemode", mode = state.voiceMode,
                 onMode = {
-                    mixerDraft = mixerDraft.copy(mode = it)
-                    repo.setVoiceMode(it)
+                    // 先落当前草稿，再切整套档案；未保存的编辑切走再切回还在。
+                    repo.saveProfile(currentDraft())
+                    repo.switchProfile(it)
                     EventLog.i(ctx, EventLog.Tag.UI, "VOICE_MODE_SWITCH", "mode=$it")
                 },
                 onClose = { overlay = "" }

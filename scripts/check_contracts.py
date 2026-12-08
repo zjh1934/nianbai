@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 30' not in g:
-    errs.append('versionCode 未递增到 30')
+if 'versionCode = 31' not in g:
+    errs.append('versionCode 未递增到 31')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.6':
-    errs.append('版本号不是 0.7.6')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.7':
+    errs.append('版本号不是 0.7.7')
 
 # ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
 # 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
@@ -804,17 +804,13 @@ for dead in ['留空就用中性声', '只影响接下来做谁', '一章所有�
              '导出全部成品（同名同大小跳过）', '24h 保留',
              '悬浮球需要「显示在其他应用上层」权限', '请选一段未压缩 WAV']:
     if dead in pages + main: errs.append('0.7.4 教程废话回潮 ' + dead)
-# ── 0.7.5：调音台收进左上角 / 右上角保存 / 三种模式各有主体 / 废话清零 ──
+# ── 0.7.5：调音台收进左上角 / 右上角保存（历史口径，不许回潮） ──
 for a in ['modeLabel: String? = null', 'saveMode: Boolean = false', 'onSave: () -> Unit = {}',
           'fun VoiceModeSwitchSheet(', 'VoiceModes.ALL.forEachIndexed']:
     if a not in chrome: errs.append('顶栏/三模式 Sheet 缺 ' + a)
-for a in ['data class MixerDraft(', 'draft.mode == "custom_voice"',
-          'draft.mode == "voice_design"', 'draft.mode == "base"',
-          'onImportRef()', 'if (draft.mode != "base")']:
-    if a not in pages: errs.append('调音台三模式缺 ' + a)
-for a in ['var mixerDraft by remember', 'fun applyMixer()', 'fun saveMixer()',
-          'modeLabel = if (tab == 1)', 'saveMode = tab == 1', 'onSave = { saveMixer() }',
-          'overlay == "voicemode"', 'onPreview = { applyMixer(); previewOnce() }']:
+for a in ['modeLabel = if (tab == 1)', 'saveMode = tab == 1', 'onSave = { saveMixer() }',
+          'overlay == "voicemode"', 'onPreview = { applyMixer(); previewOnce() }',
+          'fun applyMixer()', 'fun saveMixer()']:
     if a not in main: errs.append('MainActivity 没接 0.7.5 ' + a)
 for dead in ['Text("调音台"', 'Text("音色模式"', '保存调音台',
              '描述预设（点一条', '预设音色（九种）', '采样链（9 项）',
@@ -833,11 +829,10 @@ for a in ['val previewText: String = PreviewText.DEFAULT']:
         errs.append('NbState 缺 ' + a)
 for a in ['fun setPreviewText(', 'put("previewText"', 'optString("previewText"']:
     if a not in ns: errs.append('NbStore 没接试听文字 ' + a)
-for a in ['val previewText: String,', 'Text("试听文字"', 'draft.copy(previewText = it)',
+for a in ['Text("试听文字"', 'draft.copy(previewText = it)',
           'SmallPill("加入")', 'Text("短名"', 'Text("描述"']:
     if a not in pages: errs.append('调音台没接试听文字/折叠新建 ' + a)
-for a in ['previewText = state.previewText', 'repo.setPreviewText(',
-          'PreviewText.normalize(repo.state.value.previewText)']:
+for a in ['PreviewText.normalize(repo.state.value.previewText)']:
     if a not in main: errs.append('MainActivity 没接试听文字 ' + a)
 p76 = tests / 'PreviewTextTest.kt'
 if not p76.is_file(): errs.append('缺 PreviewTextTest')
@@ -849,9 +844,64 @@ for dead in ['风雪山神庙那一日', '试听一句', '试听已就绪，正�
              '保存这条', '还没有自建预设', '给预设起个短名',
              '详细描述才是喂给模型的那一份', '已选「']:
     if dead in pages + main: errs.append('0.7.6 写死演示文/预设废话回潮 ' + dead)
-if '单元测试（4 组 JVM）' not in ci: errs.append('CI 单测步骤名没同步 4 组')
+# ── 0.7.7：三种模式各自一份完整档案，页面零混杂 ──
+vp = core / 'derive/VoiceProfile.kt'
+if not vp.is_file(): errs.append('缺三模式档案 VoiceProfile.kt')
+else:
+    vpt = vp.read_text(encoding='utf-8')
+    for a in ['data class VoiceProfile(', 'object VoiceProfiles', 'val MODES =',
+              'fun snapshot(', 'fun applied(', 'fun seed(', 'fun decode(', 'fun encode(',
+              'val refText: String = ""']:
+        if a not in vpt: errs.append('VoiceProfile 缺 ' + a)
+for a in ['val profiles: String = ""', 'val refText: String = ""']:
+    if a not in (core / 'derive/NbModels.kt').read_text(encoding='utf-8'):
+        errs.append('NbState 缺 ' + a)
+for a in ['fun switchProfile(', 'fun saveProfile(', 'fun setRefText(',
+          'put("profiles"', 'optString("profiles"']:
+    if a not in ns: errs.append('NbStore 没接档案切换 ' + a)
+for a in ['Crossfade(targetState = draft.mode)', '"voice_design" ->',
+          '"custom_voice" ->', '"base" ->', 'Text("通用"',
+          'fun VoiceTextField(', 'ParamCatalog.read(draft.params, sp.key)',
+          'draft.copy(voiceDims =', 'draft.copy(userPresetsVoice =',
+          'if (draft.mode != "base")']:
+    if a not in pages: errs.append('调音台三模式分层缺 ' + a)
+# 每个模式分支里不许出现别的模式的字眼 —— 用户 0.7.7「完全没给它分开」的反向判据
+_ci = pages.find('Crossfade(targetState = draft.mode)')
+_end = pages.find('// ── 语言：', _ci if _ci >= 0 else 0)
+if _ci < 0 or _end < 0:
+    errs.append('找不到模式专属区，无法检查零混杂')
+else:
+    block = pages[_ci:_end]
+    def branch(name, nxt):
+        a = block.find('"%s" ->' % name)
+        b = block.find('"%s" ->' % nxt, a + 1) if nxt else len(block)
+        return block[a:b] if a >= 0 else ''
+    vd = branch('voice_design', 'custom_voice')
+    cv = branch('custom_voice', 'base')
+    ba = branch('base', None)
+    for bad in ['预设音色', '参考音频', 'WAV', '参考文本']:
+        if bad in vd: errs.append('描述造音色页混进 ' + bad)
+    for bad in ['描述预设', '音色维度', '声音预设', '风格预设', '参考音频', '参考文本']:
+        if bad in cv: errs.append('预设音色页混进 ' + bad)
+    for bad in ['描述预设', '预设音色', '音色维度', '附加语气', '念法', '声音预设']:
+        if bad in ba: errs.append('参考音频页混进 ' + bad)
+for a in ['var mixerDrafts by remember', 'LaunchedEffect(state.profiles)',
+          'fun currentDraft()', 'repo.saveProfile(currentDraft())',
+          'repo.switchProfile(it)', 'mode = state.voiceMode',
+          'repo.saveProfile(VoiceProfiles.snapshot(repo.state.value))']:
+    if a not in main: errs.append('MainActivity 没接 0.7.7 档案 ' + a)
+p77 = tests / 'VoiceProfileTest.kt'
+if not p77.is_file(): errs.append('缺 VoiceProfileTest')
+else:
+    for a in ['threeModesAreIndependent', 'snapshotThenAppliedRoundTrips',
+              'switchingProfileReplacesTheWholeSet', 'modesCoverExactlyThree']:
+        if a not in p77.read_text(encoding='utf-8'): errs.append('VoiceProfileTest 缺用例 ' + a)
+for dead in ['data class MixerDraft(', 'var mixerDraft by remember',
+             'repo.setParams(sp.p)', 'repo.setVoiceDims(', 'repo.setUserPresetsVoice(']:
+    if dead in pages + main: errs.append('0.7.7 旧混用草稿/全局写入回潮 ' + dead)
+if '单元测试（5 组 JVM）' not in ci: errs.append('CI 单测步骤名没同步 5 组')
 
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.6 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.7 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

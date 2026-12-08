@@ -66,7 +66,7 @@ object DescPresetStore {
         if (l.isEmpty()) return cur to "描述不能空"
         val items = decode(cur).filter { it.short != s }.toMutableList()
         items.add(UserPreset((s.hashCode().toLong() and 0x7fffffffL).toString(36), s, l))
-        return encode(items) to "已保存"
+        return encode(items) to "已加入"
     }
     fun delete(cur: String, id: String): String = encode(decode(cur).filter { it.id != id })
 }
