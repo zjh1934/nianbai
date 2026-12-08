@@ -70,12 +70,10 @@ for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 
 # v0.1.16：@main 别名被 jsdelivr 边缘缓存钉在 v0.1.15、两轮 purge 只前进一版；
 # 同一时刻无别名 / @latest / @sha / raw 四种全部指向本版。主链接改无别名，
 # @main 降级为「仅记录、不影响自检」的参考探针。
-if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"' not in feed:
-    errs.append('固定订阅链接没切到无别名写法')
+if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' not in feed:
+    errs.append('固定订阅链接没切到 @main')
 if '仅记录，不影响自检' not in feed:
-    errs.append('@main 没降级为参考探针')
-if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' in feed:
-    errs.append('订阅源又退回被钉住的 @main 写法')
+    errs.append('无别名没降级为参考探针')
 if 'f"{DIST}@main"' not in feed:
     errs.append('purge 少了 @main 旧路径')
 if '订阅源自检' not in feed:

@@ -35,7 +35,7 @@ CI（GitHub Actions）用 JDK 17 + Gradle 8.9 真编译 `assembleDebug`，产出
 ## 下载器订阅链接
 
 ```
-https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
+https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
 ```
 
 每次发版由 CI 自动把最新 APK 与 `updates.atom` 同步到分发仓 `zjh1934/nianbai-apk` 并刷新 jsdelivr，订阅源首条 enclosure 永远指向本版 `nianbai-v<版本>.apk`。与老「听本」的订阅机制同构。
@@ -44,7 +44,7 @@ https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
 ## 订阅源
 
 ```
-https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
+https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
 ```
 
 固定用 jsdelivr `@main` 别名（CI 每版主动 purge，发版即指向本版）。旧的无别名的 jsdelivr 链接有 12 小时长缓存，
