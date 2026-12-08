@@ -49,7 +49,7 @@ fun NianBaiTheme(content: @Composable () -> Unit) {
 /** 全部图标几何自绘：零图标库依赖，也不复制任何第三方素材。 */
 enum class GlyphKind {
     HOME, MIXER, TASKS, MORE, PLAY, PAUSE, PLUS, ARROW_DOWN,
-    FILE, CLIPBOARD, SLIDERS, SEARCH, PREV, NEXT, CHECK, TRASH
+    FILE, CLIPBOARD, SLIDERS, SEARCH, PREV, NEXT, CHECK, TRASH, EXTERNAL
 }
 
 @Composable
@@ -183,6 +183,16 @@ fun Glyph(kind: GlyphKind, tint: Color, iconSize: Dp = 20.dp) {
                 }, color = tint, style = stroke)
                 drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.40f), androidx.compose.ui.geometry.Offset(w * 0.42f, h * 0.72f), sw)
                 drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.58f, h * 0.40f), androidx.compose.ui.geometry.Offset(w * 0.58f, h * 0.72f), sw)
+            }
+            GlyphKind.EXTERNAL -> {
+                // 外跳：右下开口方框 + 右上斜出箭头（参考下载管理任务行右侧常驻圆钮）
+                drawPath(Path().apply {
+                    moveTo(w * 0.20f, h * 0.42f); lineTo(w * 0.20f, h * 0.82f); lineTo(w * 0.60f, h * 0.82f)
+                }, color = tint, style = stroke)
+                drawLine(tint, androidx.compose.ui.geometry.Offset(w * 0.40f, h * 0.62f), androidx.compose.ui.geometry.Offset(w * 0.82f, h * 0.20f), sw)
+                drawPath(Path().apply {
+                    moveTo(w * 0.56f, h * 0.20f); lineTo(w * 0.82f, h * 0.20f); lineTo(w * 0.82f, h * 0.46f)
+                }, color = tint, style = stroke)
             }
         }
     }

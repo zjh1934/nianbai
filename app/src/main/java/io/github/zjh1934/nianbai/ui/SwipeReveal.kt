@@ -181,7 +181,7 @@ private fun ActionTile(
         )
         if (action.showLabel) {
             Text(action.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
-                color = fg, maxLines = 2)
+                color = fg, maxLines = 1)
         }
     }
 }
@@ -329,7 +329,7 @@ fun SwipeReveal(
                 val side = if (leading) startActions else endActions
                 Row(
                     Modifier.fillMaxHeight()
-                        .padding(horizontal = ACTION_PAD, vertical = 6.dp),
+                        .padding(horizontal = ACTION_PAD), // 上下不留白：参考蓝块整行高贴边
                     horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
                 ) {
                     side.forEach { a ->

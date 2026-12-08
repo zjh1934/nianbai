@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 14' not in g:
-    errs.append('versionCode 未递增到 14')
+if 'versionCode = 15' not in g:
+    errs.append('versionCode 未递增到 15')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.13':
-    errs.append('版本号不是 0.1.13')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.14':
+    errs.append('版本号不是 0.1.14')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -189,7 +189,7 @@ for a in ['class HomeScrollTracker', 'fun slotY()', 'fun collapse()', 'fun heroS
           'topInsetPx + inset54Px * tracker.collapse()', 'KEY_HERO', 'KEY_TABS', 'KEY_TAIL',
           'nestedScroll(coordinator.nestedScrollConnection)',
           'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
-          'TaskDemoRow(', 'TbSwipeAction("播放 / 继续"', 'TbSwipeAction("删除任务"']:
+          'TaskDemoRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"']:
     if a not in pages:
         errs.append('首页塌缩/吸顶/横滑缺 ' + a)
 for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
@@ -294,7 +294,27 @@ for dead in ['Box(Modifier.width(22.dp).height(2.dp).clip(CircleShape)',
     if dead in pages:
         errs.append('分面退回固定居中条 ' + dead)
 
+# ── v0.1.14：左右两边都管——行容器满宽 / 动作盘贴屏 / 卡片 16dp 内缩 / 右侧圆钮 ↗ ──
+for a in ['contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)',
+          '.padding(horizontal = 16.dp, bottom = 14.dp)',
+          '.padding(horizontal = 16.dp, vertical = 8.dp)',
+          'TbSwipeAction("播放", TbSwipeTone.Accent',
+          'GlyphKind.EXTERNAL', 'EXTERNAL -> {']:
+    if a not in pages and a not in (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Theme.kt').read_text(encoding='utf-8'):
+        errs.append('左右边缘对齐缺 ' + a)
+for a in ['.padding(horizontal = 16.dp) // 未滑开时白卡',
+          'padding(horizontal = ACTION_PAD), // 上下不留白',
+          'maxLines = 1)']:
+    src = pages if a.startswith('.padding(horizontal = 16.dp) //') else (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
+    if a not in src:
+        errs.append('动作盘整行高/卡片内缩缺 ' + a)
+for dead in ['PaddingValues(start = 16.dp, end = 16.dp',
+             'TbSwipeAction("播放 / 继续"',
+             'vertical = 6.dp']:
+    if dead in pages or dead in (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8'):
+        errs.append('退回 0.1.13 左右不齐写法 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.13 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐')
+print('OK · 四模型 / 固定包名 / 0.1.14 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏')

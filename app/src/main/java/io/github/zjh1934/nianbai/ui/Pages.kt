@@ -260,11 +260,16 @@ fun HomePage(
             state = listState,
             modifier = Modifier.fillMaxSize()
                 .nestedScroll(coordinator.nestedScrollConnection),
-            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 96.dp, top = 6.dp)
+            // v0.1.14：容器**满宽**，不再给整列加 start/end 16dp。
+            // 参考下载器是「行容器满屏宽、卡片自己在内部 16dp 内缩」：
+            // 滑开时蓝色动作盘从屏幕 x=0 贴边露出，而白卡左缘在 16dp 处；
+            // 0.1.13 把整列缩了 16dp，动作盘和卡片左缘齐平、糊在一起，左右两边都对不齐。
+            contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)
         ) {
             item(key = KEY_HERO) {
                 Box(
-                    Modifier.fillMaxWidth().padding(bottom = 14.dp)
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, bottom = 14.dp)
                         .graphicsLayer {
                             val sc = tracker.heroScroll()
                             val h = tracker.heroHeight
@@ -282,7 +287,7 @@ fun HomePage(
 
             item(key = "group") {
                 Row(
-                    Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.End,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -293,8 +298,9 @@ fun HomePage(
             items(3, key = { "row-$it" }) { idx ->
                 SwipeReveal(
                     startActions = listOf(
-                        TbSwipeAction("播放 / 继续", TbSwipeTone.Accent, showLabel = true) {
-                            onToast("空壳：播放 / 继续在 G-5 接入")
+                        // 参考左滑块是「打开」两个实字一行；不写「播放 / 继续」折成两行
+                        TbSwipeAction("播放", TbSwipeTone.Accent, showLabel = true) {
+                            onToast("空壳：播放在 G-5 接入")
                         }
                     ),
                     endActions = listOf(
@@ -504,7 +510,9 @@ private fun TaskDemoRow(
     val meta = listOf("42 字 · 5 分钟前 · 已完成", "38 字 · 1 小时前 · 已完成",
         "45 字 · 1 小时前 · 已完成")[idx]
     Row(
-        Modifier.fillMaxWidth().height(72.dp)
+        Modifier.fillMaxWidth()
+            .padding(horizontal = 16.dp) // 未滑开时白卡左右各 16dp；滑开后动作盘从 x=0 露出
+            .height(72.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(0.5.dp, Hair, RoundedCornerShape(16.dp))
@@ -525,8 +533,9 @@ private fun TaskDemoRow(
             Text(meta, fontSize = 11.sp, color = Muted, maxLines = 1)
         }
         Spacer(Modifier.width(8.dp))
+        // 参考下载管理未滑开行右侧常驻的是「↗」外跳描边圆钮，不是 ▶
         Box(Modifier.size(34.dp).clip(CircleShape).border(1.dp, Hair, CircleShape),
-            contentAlignment = Alignment.Center) { Glyph(GlyphKind.PLAY, Muted, 16.dp) }
+            contentAlignment = Alignment.Center) { Glyph(GlyphKind.EXTERNAL, Muted, 16.dp) }
     }
 }
 
