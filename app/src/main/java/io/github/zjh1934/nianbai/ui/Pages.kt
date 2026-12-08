@@ -65,6 +65,17 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.drawBehind
 import kotlin.math.min
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionInParent
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.IntOffset
 
 @Composable
 fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
@@ -127,7 +138,9 @@ private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把�
     "殿上塑着一尊金甲山神，两边一个判官一个小鬼，林冲把枪和酒葫芦放在纸堆上。" +
     "正吃时，只听得外面必必剥剥地爆响，林冲跳起身来就壁缝里看时，只见草料场里火起。"
 
-private val FACETS = listOf("全部 3", "合成中 0", "已完成 3")
+/** 三项分面：label 与 count 分开渲染，各自着色（参考 `ScopeTabItem`）。 */
+private data class Facet(val label: String, val count: Int)
+private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))
 
 /** 首页滚动追踪：照参考 ListTracker，全部在 graphicsLayer / draw 阶段读，不触发重组。 */
 @androidx.compose.runtime.Stable
@@ -352,48 +365,123 @@ fun HomePage(
                     val pin = topInsetPx + inset54Px * tracker.collapse()
                     val stuck = ((pin - tracker.slotY()) / fadePx).coerceIn(0f, 1f)
                     if (stuck > 0f) {
-                        // 8dp 渐入，只在真正吸顶后显底；不是一上滑就整块变色
+                        // 8dp 渐入，只在真正吸顶后显底；不是一上滑就整块变色。
+                        // 底部分隔发丝线由 FacetsRow 常驻画（参考 ScopeTabs 任何状态都有线），
+                        // 这里不再重复画一条，避免两条线叠在一起。
                         drawRect(
                             color = bgColor,
                             size = androidx.compose.ui.geometry.Size(size.width, size.height),
                             alpha = 0.88f * stuck
-                        )
-                        drawLine(
-                            color = Hair,
-                            start = Offset(0f, size.height - 1f),
-                            end = Offset(size.width, size.height - 1f),
-                            strokeWidth = 2f,
-                            alpha = stuck
                         )
                     }
                 }
                 .padding(horizontal = 16.dp)
         ) {
             FacetsRow(facet = facet, onFacet = { facet = it })
-            Spacer(Modifier.height(0.5.dp))
         }
     }
 }
 
+/**
+ * 三项分面，对齐参考 `ScopeTabs`：
+ * - 指示条**宽度 = 整个 tab（label + count）的实测宽度**，**左对齐** `BottomStart + offset(indLeft)`，
+ *   不是固定 22dp 居中条；切换用 `liquid`(520/0.66) 滑 left、`fluid`(380/0.78) 滑 width
+ * - **底部 0.5dp 发丝线常驻**（`drawBehind`），不是只在吸顶时画
+ * - `Row.padding(horizontal=4.dp)` + `spacedBy(22.dp)`、每项 `padding(top=12,bottom=13)`
+ * - label 与 count 分开两个 Text，count 选中时 `BlueHi`
+ * - 切换 tick 触感、选中项自动滚入可视区
+ *
+ * 0.1.12 的三项「散着摆、对不齐」就是固定 22dp 居中条 + 18dp 间距 + 无线造成的。
+ */
 @Composable
 private fun FacetsRow(facet: Int, onFacet: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().height(TABS_H).horizontalScroll(rememberScrollState()),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(18.dp)
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    val scroll = rememberScrollState()
+    var viewport by remember { mutableIntStateOf(0) }
+    val n = FACETS.size
+    val lefts = remember(n) { mutableStateListOf<Int>().apply { repeat(n) { add(-1) } } }
+    val widths = remember(n) { mutableStateListOf<Int>().apply { repeat(n) { add(0) } } }
+    val indLeft = remember { Animatable(0f) }
+    val indWidth = remember { Animatable(0f) }
+    var laidOut by remember { mutableStateOf(false) }
+
+    val tLeft = lefts.getOrElse(facet) { -1 }
+    val tWidth = widths.getOrElse(facet) { 0 }
+    LaunchedEffect(facet, tLeft, tWidth) {
+        if (facet < 0 || tLeft < 0 || tWidth <= 0) return@LaunchedEffect
+        if (!laidOut) {
+            indLeft.snapTo(tLeft.toFloat())
+            indWidth.snapTo(tWidth.toFloat())
+            laidOut = true
+        } else {
+            launch { indLeft.animateTo(tLeft.toFloat(), TbMotion.liquid) }
+            launch { indWidth.animateTo(tWidth.toFloat(), TbMotion.fluid) }
+        }
+    }
+    LaunchedEffect(facet, tLeft, tWidth, viewport) {
+        if (facet < 0 || tLeft < 0 || tWidth <= 0 || viewport <= 0) return@LaunchedEffect
+        val edge = with(density) { 16.dp.roundToPx() }
+        val target = when {
+            tLeft - edge < scroll.value -> tLeft - edge
+            tLeft + tWidth + edge > scroll.value + viewport ->
+                tLeft + tWidth + edge - viewport
+            else -> return@LaunchedEffect
+        }.coerceIn(0, scroll.maxValue)
+        scroll.animateScrollTo(target, TbMotion.fluid)
+    }
+
+    Box(
+        Modifier.fillMaxWidth().height(TABS_H)
+            .onSizeChanged { viewport = it.width }
+            .drawBehind {
+                val y = size.height - 0.25.dp.toPx()
+                drawLine(Hair, Offset(0f, y), Offset(size.width, y),
+                    strokeWidth = 0.5.dp.toPx())
+            }
     ) {
-        FACETS.forEachIndexed { i, label ->
-            val on = i == facet
-            Column(
-                Modifier.clickable { onFacet(i) },
-                horizontalAlignment = Alignment.CenterHorizontally
+        Box(Modifier.horizontalScroll(scroll)) {
+            Row(
+                Modifier.padding(horizontal = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, fontSize = 14.sp,
-                    color = if (on) MaterialTheme.colorScheme.onSurface else Muted,
-                    fontWeight = if (on) FontWeight.Bold else FontWeight.Normal)
-                Spacer(Modifier.height(5.dp))
-                Box(Modifier.width(22.dp).height(2.dp).clip(CircleShape)
-                    .background(if (on) Blue else Color.Transparent))
+                FACETS.forEachIndexed { i, tab ->
+                    val on = i == facet
+                    Row(
+                        Modifier.clickable {
+                            if (!on) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onFacet(i)
+                        }.padding(top = 12.dp, bottom = 13.dp)
+                            .onGloballyPositioned {
+                                val l = it.positionInParent().x.roundToInt()
+                                val w = it.size.width
+                                if (lefts[i] != l) lefts[i] = l
+                                if (widths[i] != w) widths[i] = w
+                            },
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(tab.label, fontSize = 14.sp,
+                            color = if (on) MaterialTheme.colorScheme.onSurface else Muted,
+                            fontWeight = if (on) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1)
+                        Text("${tab.count}", fontSize = 12.sp,
+                            color = if (on) BlueHi else Muted, maxLines = 1)
+                    }
+                }
+            }
+            if (facet >= 0 && laidOut) {
+                Box(
+                    Modifier.align(Alignment.BottomStart)
+                        .offset { IntOffset(indLeft.value.roundToInt(), 0) }
+                        .layout { m, _ ->
+                            val w = indWidth.value.roundToInt().coerceAtLeast(0)
+                            val p = m.measure(Constraints.fixed(w, 2.dp.roundToPx()))
+                            layout(w, p.height) { p.place(0, 0) }
+                        }
+                        .background(Blue, RoundedCornerShape(2.dp))
+                )
             }
         }
     }

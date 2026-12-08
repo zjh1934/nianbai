@@ -13,4 +13,6 @@ import androidx.compose.animation.core.spring
 object TbMotion {
     val page = spring<Float>(dampingRatio = 1f, stiffness = 420f)
     val fluid = spring<Float>(dampingRatio = 0.78f, stiffness = 380f)
+    /** 指示条 left：参考 `liquid` = 520f / 0.66f（略带回弹的滑移）。 */
+    val liquid = spring<Float>(dampingRatio = 0.66f, stiffness = 520f)
 }

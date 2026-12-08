@@ -107,16 +107,25 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 念白 v${{ env.V }} · 三分面与块数合并
+          name: 念白 v${{ env.V }} · 横滑过渡与分面对齐
           body: |
-            ## 念白 v0.1.12 · 按真机截图标注收界面
+            ## 念白 v0.1.13 · 修「左滑右滑过渡」与三分面对齐
 
-            - **分面缩为 3 个**：全部 / 合成中 / 已完成，删掉「排队 / 请求 / 失败」
-            - **红圈那行删掉**：非书籍来源不再有横跨整卡的「正在合成 ｜ 10 / 76 块」独立状态行；「10 / 76 块」合并进「展示文本这一块」的右侧列（上展开键、下块数小字）
-            - **书籍页不动**：电子书来源仍保留「第 3 章 ｜ 10 / 76 段」行与书名 + 切书，不改
-            - **「演示 3」胶囊删除**：所有来源页都删，右侧「3 个任务」保留
+            重读参考 `SwipeReveal.kt` / `ScopeTabs.kt` 后逐条对齐，不再只画个形。
 
-            v0.1.11 的弹簧上滑手感（fluid 380/0.78 细条入场、page 420/1.0 临界阻尼吸附、大卡 0.85 淡出）与四 Tab 结构全部保留。固定签名，直接覆盖 0.1.11。仍是界面空壳。
+            ### 横滑过渡（0.1.12 的「啪」一下）
+            - **动态裁切形状** `SwipeActionRevealShape(offset)`：动作盘只裁出「前景行实际让出的空间」，蓝块左缘永远直角贴屏幕、右缘严丝合缝被卡片盖住；旧版外层 `clip(RoundedCornerShape(16.dp))` 把四角全削圆，蓝块和卡片交界出现白缝
+            - **动作随位移渐显**：每块 `alpha = |x|/块宽`、`scale = 0.6 + 0.4·rv`，跟着手指长出来；旧版全程 100% 显示，松手瞬间全冒出来
+            - **松手弹簧**：`motion.of(fluid)` = 380f/0.78f，并 `job?.cancel()` 取消旧动画；旧版 Compose 默认 `spring()` 且不取消，带莫名回弹、连拖会叠动画
+            - 手写 `awaitEachGesture` slop：|dx|>10dp 且 >1.4|dy| 才接管，|dy|>12dp 把手势还给列表滚动；`clipToBounds()` 只裁边界不削圆角；只布局当前侧动作；`isOpen` 盖 tap-to-close 层
+
+            ### 三项分面对齐
+            - 指示条**宽度 = 整个 tab（label+count）实测宽度**、**左对齐** `BottomStart + offset(indLeft)`；旧版固定 22dp 居中条，三项看着散
+            - 切换用 `liquid`(520/0.66) 滑 left、`fluid`(380/0.78) 滑 width；首次布局不做动画
+            - **底部 0.5dp 发丝线常驻**（参考 `ScopeTabs` 任何状态都有），不再只在吸顶时画
+            - `spacedBy(22.dp)` + 每项 `padding(top=12,bottom=13)`；label 与 count 分开渲染，count 选中时强调色；切换 tick 触感 + 选中项自动滚入可视区
+
+            v0.1.12 的三分面收敛、块数合并进展示文本块、电子书页不动，v0.1.11 的弹簧上滑手感，全部保留。固定签名，直接覆盖 0.1.12。仍是界面空壳。
           files: nianbai-v${{ env.V }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

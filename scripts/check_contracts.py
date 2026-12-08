@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 13' not in g:
-    errs.append('versionCode 未递增到 13')
+if 'versionCode = 14' not in g:
+    errs.append('versionCode 未递增到 14')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.12':
-    errs.append('版本号不是 0.1.12')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.13':
+    errs.append('版本号不是 0.1.13')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -180,7 +180,7 @@ if 'padding(end = 70.dp)' not in chrome:
 
 # ── v0.1.9：上滑塌缩吸附 / 吸顶分面 / 横滑 / 展开全文 / 第 1 Tab「合成」 ──
 swipe = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
-for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'detectHorizontalDragGestures',
+for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'awaitEachGesture',
           'FULL_SWIPE_EXTRA', 'SETTLE', 'customActions', 'fun SwipeReveal(',
           'TbSwipeTone.Accent', 'TbSwipeTone.Danger']:
     if a not in swipe:
@@ -240,7 +240,7 @@ for dead in ['listState.animateScrollBy(delta)',
         errs.append('退回 0.1.10 突兀写法 ' + dead)
 
 # ── v0.1.12：分面缩为 3 个 / 非书籍块数合并进展示文本块 / 删「演示 3」胶囊 ──
-if 'private val FACETS = listOf("全部 3", "合成中 0", "已完成 3")' not in pages:
+if 'private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))' not in pages:
     errs.append('分面没缩成 3 个')
 for a in ['Column(horizontalAlignment = Alignment.End) {',
           'Text("$DEMO_DOING / $DEMO_TOTAL 块", fontSize = 11.sp',
@@ -254,7 +254,47 @@ for dead in ['排队 0', '请求 0', '失败 0', '演示 3', '"正在合成"',
     if dead in pages:
         errs.append('v0.1.12 残留旧元素 ' + dead)
 
+# ── v0.1.13：修「左滑右滑过渡」+ 三分面对齐（重读参考 SwipeReveal / ScopeTabs） ──
+swipe = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
+motion = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Motion.kt').read_text(encoding='utf-8')
+for a in ['private class SwipeActionRevealShape', 'Outline.Rectangle(Rect(',
+          'shape = SwipeActionRevealShape(', 'clip = true',
+          'val rv = if (visible)', 'alpha = rv', 'scaleX = s',
+          'TbMotion.fluid', 'job[0]?.cancel()',
+          'awaitEachGesture', 'awaitFirstDown', 'abs(dy) > slopY',
+          '.clipToBounds()', 'absoluteOffset {', 'clearAndSetSemantics',
+          'val leading by remember', 'if (revealed)',
+          'ACTION_LABEL_W = 68.dp', 'ACTION_W = 56.dp']:
+    if a not in swipe:
+        errs.append('横滑过渡缺 ' + a)
+for dead in ['clip(RoundedCornerShape(16.dp))', 'spring()',
+             'detectHorizontalDragGestures', 'endActions.forEach',
+             'onDragEnd = {', 'onHorizontalDrag = {']:
+    if dead in swipe:
+        errs.append('横滑退回 0.1.12 突兀写法 ' + dead)
+for a in ['val liquid = spring<Float>(dampingRatio = 0.66f, stiffness = 520f)']:
+    if a not in motion:
+        errs.append('Motion 缺 liquid ' + a)
+for a in ['private data class Facet', 'mutableStateListOf<Int>()',
+          'indLeft.animateTo(tLeft.toFloat(), TbMotion.liquid)',
+          'indWidth.animateTo(tWidth.toFloat(), TbMotion.fluid)',
+          'Modifier.align(Alignment.BottomStart)',
+          '.offset { IntOffset(indLeft.value.roundToInt(), 0) }',
+          'Constraints.fixed(w, 2.dp.roundToPx())',
+          'Arrangement.spacedBy(22.dp)',
+          'onGloballyPositioned {', 'positionInParent().x',
+          'scroll.animateScrollTo(target, TbMotion.fluid)',
+          'drawLine(Hair, Offset(0f, y)', 'Text("${tab.count}"']:
+    if a not in pages:
+        errs.append('分面对齐缺 ' + a)
+for dead in ['Box(Modifier.width(22.dp).height(2.dp).clip(CircleShape)',
+             'horizontalArrangement = Arrangement.spacedBy(18.dp)',
+             'FACETS.forEachIndexed { i, label ->',
+             'Text(label, fontSize = 14.sp,']:
+    if dead in pages:
+        errs.append('分面退回固定居中条 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.12 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数')
+print('OK · 四模型 / 固定包名 / 0.1.13 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐')
