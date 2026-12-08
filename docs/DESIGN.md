@@ -1,4 +1,4 @@
-# 念白 · 设计契约（DESIGN.md）
+# 声册 · 设计契约（DESIGN.md）
 
 > v0.7.1 起生效 · 唯一真源是 `ui/Theme.kt` 与 `ui/*.kt`，本文写规则与理由，不另造一套值。
 > 依据：`docs/界面骨架_v1.md` + GitHub ui-craft 的 390pt 测量口径 + Anthropic frontend-design 的 plan-first / 两轮自查。
@@ -38,7 +38,7 @@ Surface mode：**Operate**（工具型），精度优先于表现。Boldness 只
 | 选章制作 | 只写 `onlyChapters` | 单一字段 | 首页「选章」 |
 | 成品音频库 | 试听 / 摘除 / 导出 | 只动索引 | 更多页 |
 | 更多页 | 设置、诊断、更新、保活 | 设置项 | Tab 3 |
-| 播放器 / 通知 / 悬浮球 / 网关网页 | 各自单一职责 | 播放态 / 队列 | 顶栏、系统、浏览器 |
+| 播放器 / 通知 / 悬浮球 / 网关网页 | 各自单一职责 | 播放态 / 队列 | 第 3 个 Tab、系统、浏览器 |
 
 `scripts/check_contracts.py` 已把「目录页只读」写成机器判据：出现 `setOnlyChapters(` / `retryFailed(` / `removeBook(` / `onPlayChapter(t)` / 进度条即判红。
 

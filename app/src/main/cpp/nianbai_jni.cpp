@@ -1,4 +1,4 @@
-// 念白 JNI 桥：只做「上游公共 C ABI ↔ Java」的极薄转发 + WAV 落盘。
+// 声册 JNI 桥：只做「上游公共 C ABI ↔ Java」的极薄转发 + WAV 落盘。
 // 上游核心（Talker / Code Predictor / 12Hz codec）全部在 libqwen.so 里，
 // 由 core/tts/upstream/qwentts.cpp 原样源码交叉编译而来，本文件不含任何推理逻辑。
 // 不使用老听本那份 572 行 AI 改过的 JNI 胶水（含 llama 文本模型 / 多重状态机）。

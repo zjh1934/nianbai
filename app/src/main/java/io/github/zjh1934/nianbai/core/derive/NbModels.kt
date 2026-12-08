@@ -153,7 +153,7 @@ fun derive(state: NbState, engineReady: Boolean): NbDerive {
 /**
  * v0.7.0 · 目录页唯一真值：老听本 ChapterHub 的四态（DONE/MAKING/SCOPED/PLAIN）
  * 在这里收成用户要的三态 —— 做好的 / 在做的 / 没做的，互斥，一处派生。
- * 老听本把 47 个 remember 和全部任务操作塞进目录页；念白目录页只读，
+ * 老听本把 47 个 remember 和全部任务操作塞进目录页；声册目录页只读，
  * 所有会改变状态的操作都在首页（首页即任务页）与任务页里。
  */
 enum class ChapterMark { DONE, MAKING, PLAIN }

@@ -54,8 +54,8 @@ object PlaySession {
         val s = session ?: return
         try {
             s.setMetadata(MediaMetadata.Builder()
-                .putString(MediaMetadata.METADATA_KEY_TITLE, ui.label.ifBlank { "念白" })
-                .putString(MediaMetadata.METADATA_KEY_ARTIST, "念白 · 本地朗读")
+                .putString(MediaMetadata.METADATA_KEY_TITLE, ui.label.ifBlank { "声册" })
+                .putString(MediaMetadata.METADATA_KEY_ARTIST, "声册 · 本地朗读")
                 .putLong(MediaMetadata.METADATA_KEY_DURATION, ui.durationMs.coerceAtLeast(0L))
                 .build())
             val state = if (ui.playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED

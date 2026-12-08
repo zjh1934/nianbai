@@ -83,7 +83,7 @@ object BackupIO {
         return Bundle(state, legacy, archive, reading, audio)
     }
 
-    /** 老听本导出包 → 念白 state JSON。只认结构，不认实现；缺的键一律走默认。 */
+    /** 老听本导出包 → 声册 state JSON。只认结构，不认实现；缺的键一律走默认。 */
     private fun legacyToState(others: Map<String, String>): JSONObject {
         val root = JSONObject().put("v", 2)
         val tasks = JSONArray(); val books = JSONArray()
@@ -122,7 +122,7 @@ object BackupIO {
                 val chapter = t.optString("chapter", "").ifBlank { t.optString("title", "") }
                 val book = t.optString("book", "").ifBlank { t.optString("bookTitle", "") }
                 val segs = JSONArray()
-                // 老包没有块状态：整段当一块 QUEUED，由念白按句读重切
+                // 老包没有块状态：整段当一块 QUEUED，由声册按句读重切
                 segs.put(JSONObject().put("index", 0).put("text", text)
                     .put("state", "QUEUED").put("wav", "").put("error", "").put("attempts", 0))
                 tasks.put(JSONObject().put("id", "legacy-" + (text + chapter).hashCode().toString(16))
@@ -154,7 +154,7 @@ object BackupIO {
             st == null -> "这个 zip 里没认出可导入的数据"
             b.legacy -> "老听本导出包：${st.optJSONArray("books")?.length() ?: 0} 本书 · " +
                 "${st.optJSONArray("tasks")?.length() ?: 0} 段正文（WAV 不继承）"
-            else -> "念白备份：${st.optJSONArray("tasks")?.length() ?: 0} 个任务 · " +
+            else -> "声册备份：${st.optJSONArray("tasks")?.length() ?: 0} 个任务 · " +
                 "${st.optJSONArray("books")?.length() ?: 0} 本书 · ${b.audio.size} 个音频"
         }
     } catch (t: Throwable) { "读不出来：${t.javaClass.simpleName}" }

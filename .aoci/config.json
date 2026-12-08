@@ -1,0 +1,185 @@
+{
+  "version": 2,
+  "locale": "zh-CN",
+  "index_path": "aoci.txt",
+  "exclude_dirs": [
+    ".git",
+    "build",
+    "dist",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "dev",
+    "reference",
+    "samples",
+    "界面图集",
+    "真机截图",
+    "core/tts/upstream",
+    "app/src/main/res",
+    "gradle",
+    "logs",
+    "build-report"
+  ],
+  "exclude_files": [
+    "*.apk",
+    "*.gguf",
+    "*.jks",
+    "*.keystore",
+    "*.pyc",
+    "*.backup.*",
+    "*.bak"
+  ],
+  "exclude_exts": [],
+  "curation_exclude": [
+    "core/tts/upstream/**",
+    "dev/**",
+    "reference/**",
+    "samples/**",
+    "界面图集/**",
+    "真机截图/**",
+    "R*_落地报告.md",
+    "本地改码批次*.md"
+  ],
+  "hook_strict": false,
+  "ledger_enabled": true,
+  "line_ending_tolerance": true,
+  "cognition_refresh_threshold": 30,
+  "overview_delivery": {
+    "chunk_tokens": 7000
+  },
+  "managed_scope": {
+    "version": "managed-scope-policy/v2",
+    "profile": "custom",
+    "observe_change_policy": "review_required",
+    "approval_mode": "inherit",
+    "approval_thresholds": {
+      "entry_removal_count": 25,
+      "entry_removal_percent": 25
+    },
+    "rules": [
+      {
+        "rule_id": "legacy-index-all",
+        "action": "index",
+        "pattern": "**",
+        "pattern_kind": "glob",
+        "reason": "legacy managed candidates remain indexed",
+        "source": "profile",
+        "created_by": "aoci-legacy-compatibility",
+        "order": 0,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-upstream",
+        "action": "exclude",
+        "pattern": "core/tts/upstream",
+        "pattern_kind": "directory",
+        "reason": "上游第三方源码副本，一行未改，不进认知",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 10,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-res",
+        "action": "exclude",
+        "pattern": "app/src/main/res",
+        "pattern_kind": "directory",
+        "reason": "Android 资源，并进现有条目",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 11,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-gradle",
+        "action": "exclude",
+        "pattern": "gradle",
+        "pattern_kind": "directory",
+        "reason": "Gradle wrapper",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 12,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-dev",
+        "action": "exclude",
+        "pattern": "dev",
+        "pattern_kind": "directory",
+        "reason": "历史回执归档",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 13,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-reference",
+        "action": "exclude",
+        "pattern": "reference",
+        "pattern_kind": "directory",
+        "reason": "参考源码归档",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 14,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-glob-apk",
+        "action": "exclude",
+        "pattern": "**/*.apk",
+        "pattern_kind": "glob",
+        "reason": "安装包产物",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 15,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-glob-gguf",
+        "action": "exclude",
+        "pattern": "**/*.gguf",
+        "pattern_kind": "glob",
+        "reason": "模型权重",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 16,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-glob-jks",
+        "action": "exclude",
+        "pattern": "**/*.jks",
+        "pattern_kind": "glob",
+        "reason": "签名材料",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 17,
+        "enabled": true
+      },
+      {
+        "rule_id": "negspace-glob-pyc",
+        "action": "exclude",
+        "pattern": "**/__pycache__/**",
+        "pattern_kind": "glob",
+        "reason": "字节码缓存",
+        "source": "user",
+        "created_by": "yuanbao",
+        "order": 18,
+        "enabled": true
+      }
+    ]
+  },
+  "installed_agents": [],
+  "ai": {
+    "enabled": false,
+    "provider": "openai-compatible",
+    "base_url": "",
+    "model": "",
+    "api_key_env": "",
+    "timeout_seconds": 0,
+    "max_concurrency": 0,
+    "max_input_tokens": 0,
+    "token_accounting": "auto",
+    "prompt_snapshot": "redacted"
+  }
+}

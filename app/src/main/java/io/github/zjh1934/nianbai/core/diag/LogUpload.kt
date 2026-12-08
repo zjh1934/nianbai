@@ -68,7 +68,7 @@ object LogUpload {
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val path = "diagnostics/nianbai-$stamp.md"
         val body = buildString {
-            append("# 念白 v").append(version).append(" 诊断日志\n\n")
+            append("# 声册 v").append(version).append(" 诊断日志\n\n")
             append("> 只保留最近 24 小时；不含朗读正文、书名、音色描述、Token。\n\n")
             append(EventLog.exportBundle(ctx, version)).append("\n")
             if (picked.isNotEmpty()) {

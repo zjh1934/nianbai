@@ -32,7 +32,7 @@ import kotlinx.coroutines.launch
 /**
  * v0.6.0 · 系统级悬浮球（骨架 §四「悬浮窗外观」+ AGENTS 第 3 条）。
  * 与 Activity / 前台服务读同一份 AppGraph.repo 真值：球上显示「几 / 几块 · 失败几块」，
- * 点开四键（停止/继续、重做失败块、打开念白、收起悬浮球），可拖动、透明度与大小可调。
+ * 点开四键（停止/继续、重做失败块、打开声册、收起悬浮球），可拖动、透明度与大小可调。
  * 需要 SYSTEM_ALERT_WINDOW；没授权直接不启动，不弹窗纠缠。TYPE_APPLICATION_OVERLAY 仅 26+，
  * 本仓 minSdk 26，无旧版分支。
  */
@@ -134,7 +134,7 @@ class FloatingBallService : Service() {
             repo.state.value.tasks.forEach { t -> if (t.segs.any { it.state == TaskState.FAILED }) repo.retryFailed(t.id) }
             EventLog.i(svc, EventLog.Tag.SVC, "BALL_ACTION", "action=retry failed=$n")
         })
-        p.addView(action("打开念白") {
+        p.addView(action("打开声册") {
             svc.startActivity(Intent(svc, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
             EventLog.i(svc, EventLog.Tag.SVC, "BALL_ACTION", "action=open_app")
         })
@@ -196,7 +196,7 @@ class FloatingBallService : Service() {
         (ball?.background as? GradientDrawable)?.setColor(tint)
         ball?.text = if (total > 0) "$done/$total" else if (s.stopped) "停" else "念"
         ball?.contentDescription = if (total > 0)
-            "正在做 $done / $total 块，失败 $fails 块" else "念白悬浮球"
+            "正在做 $done / $total 块，失败 $fails 块" else "声册悬浮球"
         // 制作期让位：别的任务在合成时球半透明，不抢视线（老听本两球并存语义）
         ball?.alpha = if (s.tasks.any { t -> t.segs.any { g -> g.state == TaskState.SYNTHESIZING } })
             (s.ballAlpha * 0.55f) else s.ballAlpha

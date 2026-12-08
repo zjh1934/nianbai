@@ -82,7 +82,7 @@ def ensure_repo():
         return
     st, out = api("POST", "/user/repos", {
         "name": DIST,
-        "description": "念白安装包分发 · 下载器订阅源",
+        "description": "声册安装包分发 · 下载器订阅源",
         "public": True,
         "auto_init": True,
     })
@@ -112,19 +112,19 @@ def main():
     now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     atom = f'''<?xml version="1.0" encoding="UTF-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
-  <title>念白 · 安装包更新</title>
+  <title>声册 · 安装包更新</title>
   <id>https://github.com/{OWNER}/{SRC}/releases</id>
   <link rel="self" type="application/atom+xml" href="{FEED_URL}"/>
   <link rel="alternate" type="text/html" href="https://github.com/{OWNER}/{SRC}/releases"/>
   <updated>{now}</updated>
   <entry>
-    <title>念白 v{VER}</title>
+    <title>声册 v{VER}</title>
     <id>https://github.com/{OWNER}/{SRC}/releases/tag/v{VER}</id>
     <link rel="alternate" type="text/html" href="https://github.com/{OWNER}/{SRC}/releases/tag/v{VER}"/>
     <link rel="enclosure" type="application/vnd.android.package-archive" length="{size}" href="{APK_CDN}"/>
     <updated>{now}</updated>
-    <summary>念白 v{VER} · {APK_NAME} · {size} 字节。</summary>
-    <content type="text">{html.escape('念白 v' + VER + ' 最新安装包')}</content>
+    <summary>声册 v{VER} · {APK_NAME} · {size} 字节。</summary>
+    <content type="text">{html.escape('声册 v' + VER + ' 最新安装包')}</content>
   </entry>
 </feed>
 '''
@@ -132,7 +132,7 @@ def main():
         raise SystemExit("atom 缺 enclosure")
 
     readme = (
-        f"# 念白安装包分发\n\n"
+        f"# 声册安装包分发\n\n"
         f"每次发版提供 `{APK_NAME}`，订阅源 `updates.atom` 的附件指向它。\n\n"
         f"订阅链接：`{FEED_URL}`\n\n"
         f"源码与 CI 在 {OWNER}/{SRC}。\n"
@@ -174,7 +174,7 @@ def main():
     if st not in (200, 201):
         raise SystemExit(f"建 tree 失败 {st} {new_tree}")
     st, new_commit = api("POST", f"/repos/{OWNER}/{DIST}/git/commits", {
-        "message": f"念白 v{VER} 安装包与订阅源 [skip ci]",
+        "message": f"声册 v{VER} 安装包与订阅源 [skip ci]",
         "tree": new_tree["sha"],
         "parents": [parent],
     })
@@ -216,7 +216,7 @@ def main():
                 timeout=60,
             ) as r:
                 body = r.read().decode("utf-8", "replace")
-            feed_ok = f"念白 v{VER}" in body and APK_NAME in body
+            feed_ok = f"声册 v{VER}" in body and APK_NAME in body
             print(f"订阅源自检 {attempt + 1}/6：HTTP {r.status} 指向本版={feed_ok}")
             if feed_ok:
                 break
@@ -232,7 +232,7 @@ def main():
             urllib.request.Request(ref_url, headers={"User-Agent": "nianbai-feed"}), timeout=40
         ) as r:
             ref_body = r.read().decode("utf-8", "replace")
-        print(f"参考：jsdelivr @main 指向本版={('念白 v' + VER) in ref_body}（仅记录，不影响自检）")
+        print(f"参考：jsdelivr @main 指向本版={('声册 v' + VER) in ref_body}（仅记录，不影响自检）")
     except Exception as e:  # noqa: BLE001
         print(f"参考：jsdelivr @main 探针跳过 {e}")
     # 订阅源指向本版还不够——atom 里的 enclosure 直链也必须真能下。

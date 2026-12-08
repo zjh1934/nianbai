@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""念白 · UI 视觉门禁（独立于 check_contracts.py，不阻断主基线）。
+"""声册 · UI 视觉门禁（独立于 check_contracts.py，不阻断主基线）。
 
 做的事：
   1) 从 Theme.kt 解析真实 token 色值，用 WCAG 相对亮度公式实算对比度
@@ -54,7 +54,7 @@ text_pairs = [
     ('GoodOnLight / 白',    'GoodOnLight',   LIGHT_BG),
 ]
 
-print('念白 · UI 视觉门禁')
+print('声册 · UI 视觉门禁')
 print('─' * 62)
 print('Token 解析：', len(tokens), '个 / 缺失：', missing or '无')
 print('\n[1] 对比度实算（AA 正文 ≥ 4.5:1）')

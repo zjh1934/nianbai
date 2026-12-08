@@ -1,4 +1,4 @@
-name: 念白 · 构建 APK
+name: 声册 · 构建 APK
 
 on:
   push:
@@ -43,7 +43,7 @@ jobs:
           echo "NIANBAI_KEYSTORE=$RUNNER_TEMP/nianbai.jks" >> "$GITHUB_ENV"
 
       # 上游核心代码真编译进包：从仓内 vendor 的 qwentts.cpp 原样源码交叉编译 libqwen.so。
-      # 失败不阻断发版（CMake 会编译 ABI 桩），但状态会打印在 CI summary 里如实交代。
+      # 缺库直接判红，不再用 ABI 桩假装成功发版（老听本口径）。
       - name: 原生引擎缓存
         id: ncache
         uses: actions/cache@v4
@@ -52,24 +52,26 @@ jobs:
           key: nianbai-native-v1-${{ hashFiles('scripts/build_native.sh', 'core/tts/upstream/UPSTREAM.md') }}
       - name: 交叉编译上游 qwentts.cpp 核心
         if: steps.ncache.outputs.cache-hit != 'true'
-        continue-on-error: true
         run: bash scripts/build_native.sh
-      - name: 引擎状态（如实报告，不假装编进去了）
+      - name: 本地引擎闸门（缺一不发版）
         run: |
           D=app/src/main/jniLibs/arm64-v8a
-          if [ -f "$D/libqwen.so" ]; then
-            echo "libqwen.so: $(stat -c%s "$D/libqwen.so") 字节（上游原码编译）"
-            echo "- 本地引擎：已编进包" >> "$GITHUB_STEP_SUMMARY"
-          else
-            echo "::warning::本包使用 ABI 桩，本地合成不可用；远端/局域网链路仍完整"
-            echo "- 本地引擎：未编进包（ABI 桩）" >> "$GITHUB_STEP_SUMMARY"
-          fi
+          test -s "$D/libqwen.so" || { echo "::error::缺 libqwen.so，本地合成不可用"; exit 1; }
+          G=$(find "$D" -name 'libggml*.so' -type f | wc -l)
+          test "$G" -ge 3 || { echo "::error::libggml*.so 只有 $G 个，缺依赖库"; exit 1; }
+          echo "libqwen.so: $(stat -c%s "$D/libqwen.so") 字节 / libggml*.so: $G 个"
+          echo "- 本地引擎：已编进包（上游原码）" >> "$GITHUB_STEP_SUMMARY"
 
       - name: 契约自检
         run: python3 scripts/check_contracts.py
 
       - name: UI 视觉门禁
         run: python3 scripts/check_ui_contracts.py --strict
+
+      - name: AOCI 认知索引守门
+        run: |
+          python3 scripts/aoci_check.py --check
+          python3 scripts/aoci_check.py --selftest
 
       - name: 真编译 assembleDebug
         env:
@@ -127,33 +129,45 @@ jobs:
           ls -l "nianbai-v${V}.apk"
           echo "V=${V}" >> "$GITHUB_ENV"
 
+      - name: APK 内原生库清单（缺一不发版）
+        run: |
+          V="$(cat version.txt)"
+          APK="nianbai-v${V}.apk"
+          unzip -l "$APK" | grep 'lib/arm64-v8a/.*\.so' > /tmp/so.txt || true
+          cat /tmp/so.txt
+          Q=$(grep -c 'libqwen.so' /tmp/so.txt || true)
+          G=$(grep -c 'libggml.*\.so' /tmp/so.txt || true)
+          test "$Q" -ge 1 || { echo "::error::APK 内缺 libqwen.so"; exit 1; }
+          test "$G" -ge 3 || { echo "::error::APK 内 libggml*.so 只有 $G 个"; exit 1; }
+          echo "- APK 原生库：libqwen.so + $G 个 libggml*.so 已随包" >> "$GITHUB_STEP_SUMMARY"
+
       # rc 分支只做真编译 + 双闸门验证，不主动出包；出包由用户一句话触发。
       - name: 发布 Release
         if: github.ref == 'refs/heads/main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 念白 v${{ env.V }} · 上游 Qwen3-TTS 核心与功能链路
+          name: 声册 v${{ env.V }} · 引擎随包 / 演示清零 / 改名声册
           body: |
-            ## 念白 v${{ env.V }} · UI 整改（深色 / 小字 / 三态形状）
+            ## 声册 v${{ env.V }}
 
-            固定包名 `io.github.zjh1934.nianbai`、固定签名证书不变，直接覆盖 0.7.0。
+            显示名由「念白」改为**声册**。`app_name`、通知、网关网页、订阅源标题与文档标题已换；
+            **固定包名 `io.github.zjh1934.nianbai`、固定签名证书、仓库名、APK 文件名、订阅源 URL
+            一个都没动**——直接覆盖 0.7.1，不用卸载，下载器订阅链接也不用换。
 
             ### 本版改动
-            - **深色次要文字达标**：`Muted` 改 `@Composable get()` + `LocalNbMuted` 注入，
-              深色自动取 `MutedDark #9AA3B2`（CardDark 6.34:1 / PaperDark 7.43:1，
-              旧值仅 2.26:1）；127 处调用点零改动，守卫锚点全保留
-            - **全站语义文字下限 12sp**：71 处 10/11sp 全量提升，并加「不许回潮」判据
-            - **深色选中态**：两处亮 `BlueLo` 实底改表面提亮 + 1dp 主色描边，
-              图标文字避开对深蓝底仅 2.23:1 的 `BlueHi`
-            - **目录三态加形状**：做好的勾 / 在做的空心圆 / 没做的留空，色觉障碍下也分得开；
-              目录页仍纯只读，所有改状态的操作在首页任务页
-            - **门禁**：`check_ui_contracts.py --strict` 三条 TODO 全清，接进 CI；
-              项目内新增 `docs/DESIGN.md` 设计契约与 `docs/UI整改补丁_v0.7.1.md`
+            - **本地引擎真随包**：CI 真跑上游 qwentts.cpp 交叉编译，去掉「失败不阻断发版」的假成功闸；
+              缺 NDK / 缺 `libqwen.so` / `libggml*.so` 少于 3 个直接判红；APK 内原生库清单硬校验
+            - **演示数据清零**：六个写死常量（书名、进度、块数、分面计数、水浒演示正文）全删，
+              任务行改读 `NbDerive` 真值
+            - **教程废话清零**：目录页、日志空态、浏览文件页、删除确认、网关网页里的说明句全删
+            - **分面收回三项**：全部 / 合成中 / 已完成，计数走派生（0.6.0 擅自扩成六分面已纠正）
+            - **logo 重画**：「开卷成声」作废，改深底白色极简几何（丙·环），5 档密度 + 自适应图标全套重出
+            - **治理**：AOCI 三卷 + 仓外「声册 · 任务看板」第二份认知，G 路线项目规划落地
 
             ### 如实说
-            静态自检与视觉门禁绿 ≠ 真机好用。深色 / Larger Text 1.3× 真机截图仍待装机复核；
-            本地引擎 `.so` 仍未随包编译，本地真出声还需导入四份 GGUF 权重。
+            四份 GGUF 权重仍由用户在「更多」里导入，不进 APK；引擎随包 ≠ 装好就能出声，
+            先导入权重再拿短句试听。深色 / Larger Text 1.3× 真机截图仍待装机复核。
 
           files: nianbai-v${{ env.V }}.apk
         env:

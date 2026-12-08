@@ -1,5 +1,5 @@
 {
-  "project": "念白",
+  "project": "声册",
   "note": "从考古仓提取的模型真值；只取文件名/尺寸/校验/模式语义，不取实现。上游当前状态待 G-2 复核。",
   "source_archive": "tingben/contracts/model-manifest.json @ v1.1.84",
   "runtime_policy": "只加载共用底座 + 当前启用的一份 talker 主文件；模式由 qt_init 从 GGUF 读出的 model_type 决定。voice_design 用 instruct、custom_voice 用 speaker、base 用参考音频。没有文本模型。",

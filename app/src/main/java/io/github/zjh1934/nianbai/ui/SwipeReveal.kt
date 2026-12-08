@@ -66,7 +66,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * 滑出动作。参考 FluxDown `SwipeReveal` 的**机制**，代码念白自己写。
+ * 滑出动作。参考 FluxDown `SwipeReveal` 的**机制**，代码声册自己写。
  *
  * v0.1.13 修「过渡有问题」——0.1.12 三处硬伤：
  * 1. 外层把容器四角整体削圆 → 露出的蓝色动作块左缘也被削成圆角，

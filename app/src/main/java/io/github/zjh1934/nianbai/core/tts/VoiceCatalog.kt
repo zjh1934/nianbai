@@ -3,7 +3,7 @@ package io.github.zjh1934.nianbai.core.tts
 /**
  * v0.3.0 · 音色/朗读语义总表。
  * 对照老听本 Mixer.kt / DescPresets.kt / ParamSpec.kt / NonVerbal.kt /
- * SiteNoise.kt / DescPresetUi.kt 的功能语义，按念白「一份真值、不落正文」重写。
+ * SiteNoise.kt / DescPresetUi.kt 的功能语义，按声册「一份真值、不落正文」重写。
  * 不搬老仓实现，不引老仓的 Prefs / EventLog / AtomicJson。
  */
 data class VoiceMode(val id: String, val label: String, val hint: String)

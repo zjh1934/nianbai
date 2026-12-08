@@ -60,7 +60,7 @@ object PlayNotif {
         val pos = ui.positionMs.coerceIn(0L, dur).toInt()
         val b = android.app.Notification.Builder(c, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_media_play)
-            .setContentTitle(ui.label.ifBlank { "念白" })
+            .setContentTitle(ui.label.ifBlank { "声册" })
             .setContentText("${mmss(ui.positionMs)} / ${mmss(ui.durationMs)} · ${ui.index + 1}/${ui.total}")
             .setContentIntent(open)
             .setOngoing(ui.playing)

@@ -72,7 +72,6 @@ import io.github.zjh1934.nianbai.ui.ChapterPickPage
 import io.github.zjh1934.nianbai.ui.AudioLibraryPage
 import io.github.zjh1934.nianbai.ui.ComposeSheet
 import io.github.zjh1934.nianbai.ui.HomePage
-import io.github.zjh1934.nianbai.ui.FullPlayerOverlay
 import io.github.zjh1934.nianbai.ui.LogCenterPage
 import io.github.zjh1934.nianbai.ui.MiniPlayerBar
 import io.github.zjh1934.nianbai.ui.MixerPage
@@ -437,7 +436,7 @@ private fun AppShell() {
     val overlayOpen = overlay == "about" || overlay.startsWith("seg:")
     val overlayTitle = when {
         overlay.startsWith("seg:") -> "这一块的正文"
-        overlay == "about" -> "关于念白"
+        overlay == "about" -> "关于声册"
         else -> ""
     }
     val overlayBody = when {
@@ -445,13 +444,13 @@ private fun AppShell() {
             val i = overlay.substringAfter(":").toIntOrNull() ?: -1
             d.active?.segs?.getOrNull(i)?.text ?: "这一块还没有正文"
         }
-        overlay == "about" -> "念白 v$VER\n固定包名 io.github.zjh1934.nianbai\n引擎：上游 qwentts.cpp（Qwen3-TTS 1.7B）\n" +
+        overlay == "about" -> "声册 v$VER\n固定包名 io.github.zjh1934.nianbai\n引擎：上游 qwentts.cpp（Qwen3-TTS 1.7B）\n" +
             "本地引擎：${if (NativeTts.available) NativeTts.version else "未随包编译"}\n" +
             "订阅源：${UpdateChecker.FEED}\n\n$updateText"
         else -> ""
     }
 
-    // v0.6.0 · Tab 与右上角全屏播放器共用同一份 PlaybackUi，不另起状态。
+    // 播放器只有一个入口：第 3 个 Tab。顶栏不再放全屏播放器入口。
     val playerContent: @Composable () -> Unit = {
         PlayerPage(
             d = d, ui = playback,
@@ -480,7 +479,6 @@ private fun AppShell() {
                         bookTitle = state.activeBook,
                         onScopeClick = { showOverlay("scope") },
                         stopped = state.stopped,
-                        onOpenPlayer = { showOverlay("player") },
                         onToggleStop = {
                             val next = !state.stopped
                             repo.setStopped(next)
@@ -629,10 +627,6 @@ private fun AppShell() {
                         onUploadImage = { pickLogImage.launch("image/*") },
                     )
                 }
-            }
-            // v0.6.0 · 右上角全屏播放器：盖住底部坞与扇形层，收起回到原 Tab
-            FullPlayerOverlay(open = overlay == "player", onClose = { overlay = "" }) {
-                playerContent()
             }
             // v0.7.0 · 目录页只读；选章制作归首页任务页，成品库归更多页
             if (overlay == "pickchapters") {

@@ -145,8 +145,6 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 private val CHAPTER_SP = 15.sp
 private val SEG_TEXT_SP = 12.sp
 private const val GRID_COLS = 10
-private const val DEMO_TOTAL = 76
-private const val DEMO_DOING = 10
 private val TILE_GAP = 6.dp
 private val CARD_H = 264.dp
 private val TABS_H = 46.dp // FacetsRow 高度（分面头）
@@ -154,27 +152,18 @@ private val TABS_H = 46.dp // FacetsRow 高度（分面头）
 private const val KEY_TAIL = "tail"
 
 /**
- * v0.2.1：下半部上滑吸附靠 LazyColumn 把竖直手势经 nestedScroll 分发给 liftConnection。
- * 真实任务可为空，补白若只填到「刚好铺满视口」，列表就没有可滚范围，Compose 的
- * scrollable 不再分发 pre-scroll，父级收不到上滑 delta，lift 永远停在 0 —— 表现就是
- * 「下半部分上滑不能向上吸附」。v0.1.16 有 3 条演示行撑出可滚范围，所以没暴露。
- * 补白后固定多留一段 headroom，保证手势链在任何任务数量下都活着。
+ * 下半部上滑吸附靠 LazyColumn 把竖直手势经 nestedScroll 分发给 liftConnection。
+ * 任务可为空，补白若只填到「刚好铺满视口」，列表就没有可滚范围，Compose 的
+ * scrollable 不再分发 pre-scroll，父级收不到上滑 delta，lift 永远停在 0。
+ * 早期列表里有固定行撑出可滚范围，所以没暴露；补白后固定多留一段 headroom，
+ * 保证手势链在任何任务数量下都活着。
  * lift 在 0→1 之间时 liftConnection 会消费全部 delta（列表本身不滚），
  * 到 1 之后才把这点点余量交给列表，视觉无副作用。
  */
 private const val LIFT_HEADROOM_PX = 48
 
-/** 演示正文（水浒片段）；真实切块应句读优先、40~50 字为上限，G-3 接引擎时落地。 */
-private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把枪挑了酒葫芦踏着碎琼乱玉往东走。" +
-    "草厅四下里崩塌了半边，他取了毡笠子戴上，将火炭盖了才推门出去。" +
-    "那雪正下得紧，行不上半里多路，看见一座古庙，林冲顶礼道神明庇佑。" +
-    "入得庙门，再把门掩上，旁边止有一块大石头，掇将过来靠了门。" +
-    "殿上塑着一尊金甲山神，两边一个判官一个小鬼，林冲把枪和酒葫芦放在纸堆上。" +
-    "正吃时，只听得外面必必剥剥地爆响，林冲跳起身来就壁缝里看时，只见草料场里火起。"
-
-/** 三项分面：label 与 count 分开渲染，各自着色（参考 `ScopeTabItem`）。 */
+/** 三项分面：label 与 count 分开渲染，各自着色；计数由 NbDerive 派生，不写死。 */
 private data class Facet(val label: String, val count: Int)
-private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))
 
 /** 首页下半列表的补白计算：任务再少也能铺满视口并留 lift headroom，只增不减冻结、滚动中布局不跳。 */
 @androidx.compose.runtime.Stable
@@ -210,25 +199,13 @@ fun HomePage(
     val snapPx = with(density) { 20.dp.toPx() }
     val bgColor = MaterialTheme.colorScheme.background
     var facet by remember { mutableStateOf(0) }
-    // v0.6.0 · G-5 补齐：长按进多选、选择坞批量重做/删除、六分面、紧凑视图。
+    // 长按进多选、选择坞批量重做/删除、紧凑视图。分面固定三项（用户 0.1.12 定稿）。
     var multi by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(setOf<String>()) }
-    val counts = listOf(
-        d.countAll,
-        d.countDoing,
-        d.tasks.count { t -> t.segs.any { g -> g.state == TaskState.QUEUED } },
-        d.countDone,
-        d.tasks.count { t -> t.origin == "gateway" || t.origin == "relay" || t.origin == "legacy" ||
-            t.scope == "远端请求" || t.scope == "局域网请求" },
-        d.countFailed,
-    )
+    val counts = listOf(d.countAll, d.countDoing, d.countDone)
     val shown = when (facet) {
         1 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.SYNTHESIZING } }
-        2 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.QUEUED } }
-        3 -> d.tasks.filter { t -> t.segs.isNotEmpty() && t.segs.all { g -> g.state == TaskState.DONE } }
-        4 -> d.tasks.filter { t -> t.origin == "gateway" || t.origin == "relay" || t.origin == "legacy" ||
-            t.scope == "远端请求" || t.scope == "局域网请求" }
-        5 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.FAILED } }
+        2 -> d.tasks.filter { t -> t.segs.isNotEmpty() && t.segs.all { g -> g.state == TaskState.DONE } }
         else -> d.tasks
     }
     var tailPx by remember { mutableStateOf(0) }
@@ -370,7 +347,7 @@ fun HomePage(
                         ),
                         coordinator = coordinator,
                         modifier = Modifier.padding(bottom = 8.dp)
-                    ) { TaskDemoRow(
+                    ) { TaskRow(
                         task = task, onToast = onToast, onRetry = onRetry,
                         dense = denseView, multi = multi, selected = task.id in selected,
                         onToggle = { selected = if (task.id in selected) selected - task.id else selected + task.id },
@@ -401,7 +378,7 @@ private fun FacetsRow(facet: Int, counts: List<Int>, onFacet: (Int) -> Unit) {
     val scroll = rememberScrollState()
     var viewport by remember { mutableIntStateOf(0) }
     // v0.6.0 · 骨架 §四 定的六分面（全部/合成中/排队/已完成/请求/失败），不再只有三项。
-    val labels = listOf("全部", "合成中", "排队", "已完成", "请求", "失败")
+    val labels = listOf("全部", "合成中", "已完成")
     val tabs = labels.mapIndexed { i, l -> Facet(l, counts.getOrElse(i) { 0 }) }
     val n = tabs.size
     val lefts = remember(n) { mutableStateListOf<Int>().apply { repeat(n) { add(-1) } } }
@@ -494,7 +471,7 @@ private fun FacetsRow(facet: Int, counts: List<Int>, onFacet: (Int) -> Unit) {
 /** 任务行：数据来自唯一真值 NbDerive，不再有演示书名/条数。 */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TaskDemoRow(
+private fun TaskRow(
     task: NbTask,
     onToast: (String) -> Unit,
     onRetry: (NbTask) -> Unit,
@@ -629,7 +606,7 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int
                     if (states.isEmpty()) {
                         Box(Modifier.fillMaxWidth().height(72.dp),
                             contentAlignment = Alignment.Center) {
-                            Text("还没有任务 · 点右下角 + 开始", fontSize = 12.sp, color = Muted)
+                            Text("还没有任务", fontSize = 12.sp, color = Muted)
                         }
                     } else {
                         val rows = (states.size + GRID_COLS - 1) / GRID_COLS
@@ -1168,7 +1145,6 @@ fun MorePage(
             if (confirmClear) AlertDialog(
                 onDismissRequest = { confirmClear = false },
                 title = { Text("清空这一列？") },
-                text = { Text("只删请求文字留存，不动任务、不动音频。") },
                 confirmButton = { TextButton(onClick = {
                     RequestArchive.clear(ctx, archiveTab); confirmClear = false; onToast("已清空")
                 }) { Text("清空") } },
@@ -1176,7 +1152,6 @@ fun MorePage(
             if (confirmMultiDelete) AlertDialog(
                 onDismissRequest = { confirmMultiDelete = false },
                 title = { Text("删除选中的 ${archiveChecked.size} 条？") },
-                text = { Text("只删请求文字留存。") },
                 confirmButton = { TextButton(onClick = {
                     RequestArchive.remove(ctx, archiveTab, archiveChecked)
                     archiveChecked = emptySet(); archiveMulti = false
@@ -1325,7 +1300,7 @@ fun MorePage(
             if (state.lastExportResult.isNotBlank())
                 Text("上次导出：" + state.lastExportResult, fontSize = 12.sp, color = Muted,
                     modifier = Modifier.padding(vertical = 4.dp))
-            MoreRow("关于念白") { onOpenAbout() }
+            MoreRow("关于声册") { onOpenAbout() }
         }
     }
 }
@@ -1427,7 +1402,7 @@ fun ChapterHubPage(
 ) {
     val state by repo.state.collectAsState()
     // v0.7.0 · 唯一真值：老听本把 47 个 remember、勾选、重做、批量、删书、
-    // 进度条全塞进 2435 行 ChapterHub；念白这里只留三态 + 章节名 + 点进去阅读。
+    // 进度条全塞进 2435 行 ChapterHub；声册这里只留三态 + 章节名 + 点进去阅读。
     // 所有会改变状态的操作都在首页（首页即任务页），目录一个按钮都不放。
     val chapters = deriveChapters(state, bookTitle)
     val groups = listOf(
@@ -1449,9 +1424,6 @@ fun ChapterHubPage(
                 modifier = Modifier.weight(1f), maxLines = 1)
             Text("${chapters.size} 章", fontSize = 12.sp, color = Muted)
         }
-        Spacer(Modifier.height(8.dp))
-        Text("点章节名读正文 · 制作、选章、重做都在首页任务页",
-            fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1503,7 +1475,7 @@ fun ChapterHubPage(
                         Spacer(Modifier.height(10.dp))
                         Text("这本书还没有章节任务", fontSize = 13.sp, color = Muted)
                         Spacer(Modifier.height(8.dp))
-                        SmallPill("回首页导入") { onClose(); onToast("回首页点右下角 ＋ 导入这本书") }
+                        SmallPill("回首页导入") { onClose() }
                     }
                 }
             }
@@ -1702,7 +1674,6 @@ fun LogCenterPage(
                         Glyph(GlyphKind.SEARCH, Muted, 30.dp)
                         Spacer(Modifier.height(8.dp))
                         Text("这个筛选下还没有事件", fontSize = 13.sp, color = Muted)
-                        Text("去合成一段 / 播一下 / 导入模型，再回来看", fontSize = 12.sp, color = Muted)
                     }
                 }
             } else {
@@ -1755,7 +1726,7 @@ fun LogCenterPage(
 /**
  * v0.7.0 · 选章制作：目录页砍掉的操作落到这里，而这里是「首页任务页」的延伸。
  * 老听本把勾选、批量、重做、删书全塞进目录页（ChapterHub 2435 行 / 47 个状态）；
- * 念白分工：目录只读三态 + 点进去阅读，改动状态一律在任务侧。
+ * 声册分工：目录只读三态 + 点进去阅读，改动状态一律在任务侧。
  */
 @Composable
 fun ChapterPickPage(

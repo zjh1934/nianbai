@@ -32,12 +32,27 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 25' not in g:
-    errs.append('versionCode 未递增到 25')
+if 'versionCode = 26' not in g:
+    errs.append('versionCode 未递增到 26')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.1':
-    errs.append('版本号不是 0.7.1')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.2':
+    errs.append('版本号不是 0.7.2')
+
+# ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
+# 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
+AOCI_GUARDS = ["aoci_check.py", "aoci.txt", "aoci.meta.txt", "aoci.code.txt"]
+aoci_assets = ["aoci.txt", "aoci.meta.txt", "aoci.code.txt", "AGENTS.md", "工程文件地图.md",
+               ".aoci/config.json", ".aoci/baseline.json", "scripts/aoci_check.py"]
+for a in aoci_assets:
+    if not (root / a).is_file():
+        errs.append('AOCI 认知资产缺失 ' + a)
+for dead in ['docs/CODE_MAP.md', 'docs/INDEX.md', 'scripts/build_index.py',
+             '.opencodereview/rule.json', 'CLAUDE.md']:
+    if (root / dead).exists():
+        errs.append('上轮手搓索引回潮 ' + dead)
+if '<!-- aoci:begin -->' not in (root / 'AGENTS.md').read_text(encoding='utf-8'):
+    errs.append('AGENTS.md 的 AOCI 托管块被摘')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -145,15 +160,16 @@ if 'overlay == "compose"' not in main or 'onToast = { toast(it) }' not in main:
     errs.append('ComposeSheet 调用漏了 onToast')
 
 
-# 导航 IA：任务 Tab 换成播放器 Tab；v0.6.0 起右上角按骨架 §三补回全屏播放器覆盖层
+# 导航 IA：任务 Tab 换成播放器 Tab；播放器唯一入口是第 3 个 Tab，顶栏无入口
 if 'val labels = listOf("合成", "调音台", "播放器", "更多")' not in chrome:
     errs.append('底部第 1 个 Tab 没改成「合成」')
 if 'GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE' not in chrome:
     errs.append('播放器 Tab 图标没换成 PLAY')
 for dead in ['右上角：内置播放器', 'fun PlayerOverlay(',
-             '右上角进入的全屏播放器']:
-    if dead in chrome:
-        errs.append('右上角播放器/覆盖层残留 ' + dead)
+             '右上角进入的全屏播放器', 'fun FullPlayerOverlay(',
+             'onOpenPlayer:', 'showOverlay("player")', 'overlay == "player"']:
+    if dead in chrome or dead in main:
+        errs.append('播放器入口回潮（顶栏/覆盖层残留） ' + dead)
 if 'fun PlayerPage(' not in chrome:
     errs.append('缺整页播放器 PlayerPage')
 if '2 -> playerContent()' not in main or 'val playerContent: @Composable () -> Unit' not in main:
@@ -206,7 +222,7 @@ for a in ['fun HomePage(', 'class HomeScrollTracker', 'fun tailNeed()',
           'Modifier.fillMaxWidth().weight(1f)',
           'drawBehind {', 'drawRect(', 'color = bgColor', 'alpha = 0.88f * liftState.floatValue',
           'CARD_H = 264.dp', 'if (expanded)', 'd.displayText', 'FacetsRow(',
-          'TaskDemoRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"',
+          'TaskRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"',
           'KEY_TAIL', 'tailPx.toDp()', 'if (need != null && need > tailPx) tailPx = need']:
     if a not in pages:
         errs.append('固定卡片/下半部吸附缺 ' + a)
@@ -258,9 +274,11 @@ for a in ['val gridFadePx =',
     if a not in pages:
         errs.append('到底阴影不消失 ' + a)
 
-# ── v0.1.12：分面缩为 3 个 / 非书籍块数合并进展示文本块 / 删「演示 3」胶囊 ──
-if 'private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))' not in pages:
-    errs.append('分面没缩成 3 个')
+# ── v0.1.12 / 0.7.2：分面计数必须由 derive 派生，不许写死 ──
+if 'val tabs = labels.mapIndexed { i, l -> Facet(l, counts.getOrElse(i) { 0 }) }' not in pages:
+    errs.append('分面计数没走派生')
+for dead in ['Facet("全部", 3)', 'private val FACETS =']:
+    if dead in pages: errs.append('写死分面计数回潮 ' + dead)
 for a in ['Column(horizontalAlignment = Alignment.End) {',
           'Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 12.sp', 
           'd.subTitle.ifBlank',
@@ -337,8 +355,7 @@ for dead in ['PaddingValues(start = 16.dp, end = 16.dp',
 
 # ── v0.1.15：书名归「切换来源」，卡片里圈出的整块砍掉，进度条纯条无数字 ──
 chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
-for a in ['const val DEMO_BOOK_TITLE = "《雪落山河》"',
-          'private const val BOOK_PROGRESS = 0.054f',
+for a in ['书名与进度都来自 NbState.books',
           'bookTitle.ifBlank',
           'activeBook.ifBlank',
           'val isBook = s == "电子书"',
@@ -461,7 +478,7 @@ for f in ['ui/Pages.kt','ui/Chrome.kt','MainActivity.kt']:
     if '空壳：' in (root / 'app/src/main/java/io/github/zjh1934/nianbai' / f).read_text(encoding='utf-8'):
         errs.append('还留着空壳提示 ' + f)
 
-# ── v0.3.0：老听本功能语义按念白真值补全（本轮新增判据） ──
+# ── v0.3.0：老听本功能语义按声册真值补全（本轮新增判据） ──
 for f in ['tts/VoiceCatalog.kt','book/TocRules.kt','audio/WavMerger.kt',
           'audio/ListenState.kt','diag/EventLog.kt','request/RequestArchive.kt',
           'request/GatewayServer.kt','request/RelayClient.kt','request/UpdateChecker.kt',
@@ -596,19 +613,20 @@ st = (core / 'derive/NbStore.kt').read_text(encoding='utf-8')
 for a in ['fun removeTasks(', 'fun retryTasks(', 'fun importState(', 'setFloatingBall(',
           'setBallAlpha(', 'setBallSize(', 'setDenseView(', 'setExportFormat(', 'setSleepMinutes(']:
     if a not in st: errs.append('仓库缺批量/新设置 ' + a)
-for a in ['val labels = listOf("全部", "合成中", "排队", "已完成", "请求", "失败")',
+for a in ['val labels = listOf("全部", "合成中", "已完成")',
+          'val counts = listOf(d.countAll, d.countDoing, d.countDone)',
           'combinedClickable(', 'onBatchRemove(', 'onBatchRetry(', 'denseView',
           'onPreview()', 'fun curPara()', 'ReadingState.addBookmark(',
           'onBackup: (Boolean) -> Unit', 'onExportM4a:', 'onPing:', 'onReplay:',
           '睡眠定时', '导出格式', '系统悬浮球', '备份到 zip']:
     if a not in pages: errs.append('Pages 没接 v0.6.0 ' + a)
-for a in ['onOpenPlayer: () -> Unit', 'fun FullPlayerOverlay(', 'onJump: (Int) -> Unit',
+for a in ['onJump: (Int) -> Unit',
           'sleepLeftMs: Long', 'books: List<BookEntry>', 'onOpenBook: (String) -> Unit']:
     if a not in chrome: errs.append('Chrome 没接 v0.6.0 ' + a)
 for a in ['CreateDocument("application/zip")', 'OpenDocument()', 'BackupIO.preview(',
           'BackupIO.restore(', 'FloatingBallService.canDraw', 'ACTION_MANAGE_OVERLAY_PERMISSION',
           'fun previewOnce()', 'fun pingEndpoints()', 'RemoteClient.ping(',
-          'val playerContent:', 'FullPlayerOverlay(open = overlay == "player"',
+          'val playerContent:',
           'onJump = { player.playAt(it) }', 'setSleep(state.sleepMinutes)',
           'exportAudio("m4a")', 'onExportAudio = { exportAudio() }', 'onReplay =',
           'onToast = { toast(it) })']:
@@ -639,7 +657,22 @@ for dead in ['setOnlyChapters(', 'retryFailed(', 'removeBook(', 'onPlayChapter(t
              '制作选中', '重做失败', 'Box(Modifier.fillMaxWidth().height(4.dp)',
              'LinearProgressIndicator']:
     if dead in hub: errs.append('目录页又把任务管理挤进来了：' + dead)
-if '点章节名读正文' not in hub: errs.append('目录页没写清「操作在首页任务页」')
+# ── 0.7.2：演示数据与教程式废话零回潮（用户硬口径：长解释不进 UI） ──
+all_ui = pages + chrome
+for dead in ['DEMO_TOTAL', 'DEMO_DOING', 'DEMO_TEXT', 'DEMO_BOOK_TITLE', 'BOOK_PROGRESS',
+             'TaskDemoRow', 'SoftCardPlaceholder', '点章节名读正文',
+             '再回来看', '支持 txt / epub；导入后', '点右下角 ＋ 导入这本书',
+             'private val FACETS = listOf(Facet("全部", 3)',
+             '只删请求文字留存', '这里只填文字。提交后加入',
+             '"全部", "合成中", "排队", "已完成", "请求", "失败"']:
+    if dead in all_ui: errs.append('演示数据/教程废话/六分面回潮 ' + dead)
+# ── 0.7.2 改名声册：用户可见字符串不许出现旧名，包名与链接契约不许动 ──
+ui_visible = pages + chrome + (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
+if '念白' in ui_visible: errs.append('UI 里残留旧显示名「念白」')
+if (root / 'app/src/main/res/values/strings.xml').read_text(encoding='utf-8').find('声册') < 0:
+    errs.append('app_name 没改成声册')
+for must in ['io.github.zjh1934.nianbai', 'nianbai-v${{ env.V }}.apk']:
+    if must not in ci: errs.append('改名声册时把链接/包名契约弄坏了 ' + must)
 # ── v0.7.1：UI 整改第一批判据（theme token / 三态形状 / 语义文字下限） ──
 for a in ['val MutedDark = Color(0xFF9AA3B2)', 'val HairDark = Color(0xFF303845)',
           'val GoodOnLight = Color(0xFF0B7F58)', 'val BadOnLight = Color(0xFFC23B3B)']:
@@ -737,4 +770,4 @@ if 'ChapterHubPage(' not in main: errs.append('目录页没接')
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.1 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.2 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

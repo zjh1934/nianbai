@@ -92,9 +92,7 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** v0.3.0：书名不再写死，来自 NbState.books / activeBook；进度条由该书真实块数派生。 */
-const val DEMO_BOOK_TITLE = "《雪落山河》"
-private const val BOOK_PROGRESS = 0.054f
+/** 书名与进度都来自 NbState.books / activeBook 与 NbDerive，卡内不写死任何演示值。 */
 
 /** 扇形动作：按从下到上排列，第 0 项最靠近球（照 FluxOrbAction 口径）。 */
 data class OrbAction(val kind: GlyphKind, val label: String)
@@ -125,8 +123,8 @@ fun rememberOrbState(): OrbState = remember { OrbState() }
 /**
  * 顶部条：左上角是**下载器同款主机胶囊**（在线圆点 + 名称 + ⌄，30dp 玻璃胶囊），
  * 点一下弹**底部 Sheet「切换来源」**，不是锚定下拉菜单（下载器 `FluxHostPill` → `HostSwitchSheet` 口径）。
- * 不写「下载」那种多余大标题。右上角常驻「停止 ⇄ 继续」键（不是播放器入口；
- * 播放器在 0.1.7 已移到第 3 个 Tab），四 Tab 都在。
+ * 不写「下载」那种多余大标题。右上角只有「停止 ⇄ 继续」键；
+ * 播放器只在第 3 个 Tab，顶栏没有播放器入口，也没有全屏播放器覆盖层。
  */
 @Composable
 fun AppTopBar(
@@ -135,7 +133,6 @@ fun AppTopBar(
     onScopeClick: () -> Unit,
     stopped: Boolean,
     onToggleStop: () -> Unit,
-    onOpenPlayer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -161,15 +158,6 @@ fun AppTopBar(
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
         }
         Spacer(Modifier.weight(1f))
-        // v0.6.0 · 骨架 §三：四个页面都能进的全屏播放器，入口常驻右上角。
-        Box(
-            Modifier.size(30.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.5.dp, Hair, CircleShape)
-                .clickable { onOpenPlayer() },
-            contentAlignment = Alignment.Center
-        ) { Glyph(GlyphKind.PLAY, BlueHi, 14.dp) }
-        Spacer(Modifier.width(8.dp))
         // 常驻停止 / 继续：一个状态切换键，与来源胶囊同一行并排。
         Box(
             Modifier.height(30.dp)
@@ -906,29 +894,7 @@ fun BrowseOverlay(
                 Text("浏览文件", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                     color = Color.White)
             }
-            Spacer(Modifier.height(10.dp))
-            Text("支持 txt / epub；导入后书本页会出现这本书。", fontSize = 12.sp, color = Muted)
         }
-    }
-}
-
-@Composable
-private fun SoftCardPlaceholder() {
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
-            .background(MaterialTheme.colorScheme.surface)
-            .border(0.5.dp, Hair, RoundedCornerShape(20.dp))
-            .padding(20.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Glyph(GlyphKind.FILE, BlueHi, 40.dp)
-        Spacer(Modifier.height(12.dp))
-        Text("从这里挑一本书", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(6.dp))
-        Text("txt / epub 导入后按章切分，每章按句读切成 40~50 字一块。",
-            fontSize = 12.sp, color = Muted)
     }
 }
 
@@ -1097,7 +1063,7 @@ fun SimpleOverlay(
 
 
 /**
- * v0.4.0 · 全局迷你播放条（对照老听本 PlayerSheet 常驻条语义，按念白形态收成一条）。
+ * v0.4.0 · 全局迷你播放条（对照老听本 PlayerSheet 常驻条语义，按声册形态收成一条）。
  * 不占底部坞的高度：覆盖在坞上方，有点播历史才出现；点条跳播放器 Tab，
  * 右侧就地播/暂停/下一首。下滑收起交给点 ×，不做整屏跟手动画（那是播放器页的事）。
  */
@@ -1156,33 +1122,3 @@ fun MiniPlayerBar(
 }
 
 
-/**
- * v0.6.0 · 全屏播放器覆盖层（骨架 §三「四个页面都能进」）。
- * 右上角常驻入口点开；内容仍是同一份 PlaybackUi 驱动的 PlayerPage，
- * 不另起一套播放状态；返回优先级里排在最前，收起后回到原来的 Tab。
- */
-@Composable
-fun FullPlayerOverlay(
-    open: Boolean,
-    onClose: () -> Unit,
-    content: @Composable () -> Unit,
-) {
-    if (!open) return
-    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
-        .statusBarsPadding().navigationBarsPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("全屏播放器", fontSize = 15.sp, fontWeight = FontWeight.Bold,
-                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
-                Box(Modifier.clip(RoundedCornerShape(14.dp))
-                    .background(MaterialTheme.colorScheme.surface)
-                    .border(0.5.dp, Hair, RoundedCornerShape(14.dp))
-                    .clickable { onClose() }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("收起", fontSize = 12.sp, color = Muted)
-                }
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-        }
-    }
-}

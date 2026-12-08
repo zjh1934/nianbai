@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 从仓内 vendor 的上游 qwentts.cpp 原始源码，交叉编译 libqwen.so 打进 APK。
 # 不用老听本的 build_native.sh：它编 llama.cpp 文本模型 + 自己改的 572 行 JNI；
-# 念白没有文本模型，只编上游 Qwen3-TTS 引擎与其 ggml submodule。
+# 声册没有文本模型，只编上游 Qwen3-TTS 引擎与其 ggml submodule。
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SRC="$ROOT/core/tts/upstream/qwentts.cpp"
@@ -12,7 +12,7 @@ ANDROID_HOME="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
 NDK="$(ls -d "$ANDROID_HOME"/ndk/* 2>/dev/null | sort -V | tail -1 || true)"
 [ -n "$NDK" ] && NDK="${ANDROID_NDK_LATEST_HOME:-$NDK}"
 if [ -z "${NDK:-}" ] || [ ! -f "$NDK/build/cmake/android.toolchain.cmake" ]; then
-  echo "::warning::找不到 Android NDK，跳过上游引擎编译（本包使用 ABI 桩）"; exit 0
+  echo "::error::找不到 Android NDK，上游引擎无法交叉编译；缺库不发包"; exit 1
 fi
 echo "NDK: $NDK"
 

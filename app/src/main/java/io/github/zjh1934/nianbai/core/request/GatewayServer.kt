@@ -91,7 +91,7 @@ class GatewayServer(
             method == "GET" && path == GatewayContract.PATH_OPENAPI ->
                 reply(o, 200, JSONObject()
                     .put("openapi", "3.0.3")
-                    .put("info", JSONObject().put("title", "念白语音网关").put("version", "1"))
+                    .put("info", JSONObject().put("title", "声册语音网关").put("version", "1"))
                     .put("paths", JSONObject()
                         .put(GatewayContract.PATH_SPEAK, JSONObject().put("post", JSONObject()
                             .put("summary", "把文字加入本机合成队列，最多 ${GatewayContract.MAX_CHARS} 字")))

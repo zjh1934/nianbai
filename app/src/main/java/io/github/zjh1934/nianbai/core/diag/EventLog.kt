@@ -228,7 +228,7 @@ object EventLog {
     /** 复制给维护者 / 上传用：只有环境与计数，不带任何正文、书名、音色描述、Token。 */
     fun summary(c: Context, version: String): String = buildString {
         prune(c)
-        append("念白 v").append(version).append(" · 运行诊断摘要\n\n")
+        append("声册 v").append(version).append(" · 运行诊断摘要\n\n")
         append("## 环境\n").append(envBlock(c)).append("\n")
         append("## 运行快照\n").append(snapshotBlock(c)).append("\n")
         append("## 最近 12 条事件\n```\n")
@@ -238,7 +238,7 @@ object EventLog {
     /** 导出完整日志：环境 + 快照 + 分标签计数 + 24h 全量事件 + 崩溃。 */
     fun exportBundle(c: Context, version: String): String = buildString {
         prune(c)
-        append("# 念白 v").append(version).append(" 运行日志\n\n")
+        append("# 声册 v").append(version).append(" 运行日志\n\n")
         append("> 生成于 ").append(time(System.currentTimeMillis())).append(" · 只保留最近 24 小时 · 已脱敏\n\n")
         append("## 环境\n").append(envBlock(c)).append("\n")
         append("## 运行快照\n").append(snapshotBlock(c)).append("\n")

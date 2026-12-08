@@ -60,7 +60,7 @@ class RemoteBackend(private val ctx: Context, private val ep: () -> Endpoint, ov
 
 /**
  * v0.3.0 · 单协程串行消费 QUEUED 段。
- * 对照老听本 Producer / BatteryGate / NonVerbal / WavMerger 的语义，按念白一份真值重写：
+ * 对照老听本 Producer / BatteryGate / NonVerbal / WavMerger 的语义，按声册一份真值重写：
  *  · 冷启动恢复被杀在半路的块；只补缺失块、已 DONE 的不重做
  *  · 低电保护只拦本地电子书制作（<20%，不看是否在充电），其它来源不受影响
  *  · 站点噪声整行过滤 + 拟声表达追加 instruct + 音色模式/预设音色/附加语气

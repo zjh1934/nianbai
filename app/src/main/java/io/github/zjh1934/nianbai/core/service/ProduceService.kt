@@ -152,7 +152,7 @@ class ProduceService : Service() {
             s.stopped -> "已停止 · $where"
             doing != null -> "正在合成 · $where"
             pending != null -> "排队中 · $where"
-            else -> "念白 · 队列空闲"
+            else -> "声册 · 队列空闲"
         }
         val last = s.tasks.firstOrNull { t -> t.segs.any { it.state == TaskState.FAILED } }
             ?.segs?.firstOrNull { it.state == TaskState.FAILED }?.error
