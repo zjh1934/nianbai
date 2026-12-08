@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- 远端请求 / 局域网请求：只向用户在「更多」里填的那个地址出站，零其他网络行为。 -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- v0.4.0 · 前台制作服务：退到后台继续合成、通知里停止/继续、中继定时拉取 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="true"
@@ -23,5 +27,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".core.service.ProduceService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
     </application>
 </manifest>

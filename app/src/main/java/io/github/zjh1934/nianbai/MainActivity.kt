@@ -1,6 +1,9 @@
 package io.github.zjh1934.nianbai
 
+import android.Manifest
+import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -13,8 +16,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -30,30 +37,35 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.unit.dp
 import io.github.zjh1934.nianbai.core.audio.AudioExport
 import io.github.zjh1934.nianbai.core.audio.WavPlayer
 import io.github.zjh1934.nianbai.core.book.BookParser
+import io.github.zjh1934.nianbai.core.derive.AppGraph
 import io.github.zjh1934.nianbai.core.derive.BookEntry
-import io.github.zjh1934.nianbai.core.derive.NbRepository
 import io.github.zjh1934.nianbai.core.derive.NbTask
+import io.github.zjh1934.nianbai.core.derive.TaskState
 import io.github.zjh1934.nianbai.core.derive.derive
 import io.github.zjh1934.nianbai.core.diag.EventLog
-import io.github.zjh1934.nianbai.core.request.GatewayServer
+import io.github.zjh1934.nianbai.core.diag.LogUpload
 import io.github.zjh1934.nianbai.core.request.RelayClient
 import io.github.zjh1934.nianbai.core.request.UpdateChecker
+import io.github.zjh1934.nianbai.core.service.ProduceService
 import io.github.zjh1934.nianbai.core.tts.ModelStore
 import io.github.zjh1934.nianbai.core.tts.NativeTts
-import io.github.zjh1934.nianbai.core.tts.SynthRunner
 import io.github.zjh1934.nianbai.ui.AppTopBar
 import io.github.zjh1934.nianbai.ui.BottomChrome
 import io.github.zjh1934.nianbai.ui.BrowseOverlay
+import io.github.zjh1934.nianbai.ui.ChapterHubPage
 import io.github.zjh1934.nianbai.ui.ComposeSheet
 import io.github.zjh1934.nianbai.ui.HomePage
+import io.github.zjh1934.nianbai.ui.MiniPlayerBar
 import io.github.zjh1934.nianbai.ui.MixerPage
 import io.github.zjh1934.nianbai.ui.MorePage
 import io.github.zjh1934.nianbai.ui.NianBaiTheme
 import io.github.zjh1934.nianbai.ui.OrbFanLayer
 import io.github.zjh1934.nianbai.ui.PlayerPage
+import io.github.zjh1934.nianbai.ui.ReadPage
 import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
 import io.github.zjh1934.nianbai.ui.SimpleOverlay
 import io.github.zjh1934.nianbai.ui.rememberOrbState
@@ -63,7 +75,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-private const val VER = "0.3.0"
+private const val VER = "0.4.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -74,18 +86,17 @@ class MainActivity : ComponentActivity() {
 }
 
 /**
- * v0.3.0 · 老听本大部分功能按念白「一份 NbState 真值」重写后全部接进来：
- * 音色三模式 / 九预设 / 描述预设 / 九项采样 / 拟声 / 站噪 / 低电 / 失败重做 /
- * 章成品拼接 / 断点续跑与续听 / 播放三态倍速 / 书架切书 / 本机网关 / 跨网中继 /
- * 请求留存 / 检查更新 / 日志筛选 / 导出 / 主题字号。
+ * v0.4.0 · 前台服务 + 章节目录 + 阅读页 + 12 维音色 + 自建预设 + 迷你播放条 +
+ * 诊断上传 + 续跑询问，全部接进同一份 NbState 真值。Activity 与前台服务共用 AppGraph
+ * 里的同一个 NbRepository / SynthRunner，不会两边各跑一条队列。
  */
 @Composable
 private fun AppShell() {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val orb = rememberOrbState()
-    val repo = remember { NbRepository(ctx) }
-    val runner = remember { SynthRunner(ctx, repo) }
+    val repo = remember { AppGraph.repo(ctx) }
+    val runner = remember { AppGraph.runner(ctx) }
     val player = remember { WavPlayer(ctx) { val s = repo.state.value; s.playMode to s.speed } }
     val ioScope = rememberCoroutineScope()
     val state by repo.state.collectAsState()
@@ -96,6 +107,8 @@ private fun AppShell() {
     var overlay by rememberSaveable { mutableStateOf("") }
     var logMode by remember { mutableStateOf(0) }
     var updateText by remember { mutableStateOf("") }
+    var miniHidden by rememberSaveable { mutableStateOf(false) }
+    var resumeAsked by rememberSaveable { mutableStateOf(false) }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
@@ -103,18 +116,18 @@ private fun AppShell() {
     val scopes = listOf("输入朗读", "电子书", "远端请求", "局域网请求")
     val scope = if (state.scope in scopes) state.scope else scopes.first()
 
-    // 本机网关：默认关；端口或开关变化时先停旧的再起新的。
-    val gateway = remember(state.gatewayPort) { GatewayServer(ctx, repo, state.gatewayPort) }
-    LaunchedEffect(state.gatewayEnabled, gateway) {
-        if (state.gatewayEnabled) gateway.start() else gateway.stop()
-    }
-    DisposableEffect(gateway) { onDispose { gateway.stop() } }
+    // Android 13+ 通知权限：不授权服务照起，只是通知不展示，不阻断任何功能。
+    val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
         EventLog.prune(ctx)
         runner.start()
         EventLog.log(ctx, "APP_START", "v=$VER engine=${NativeTts.available}")
+        try { ctx.startForegroundService(Intent(ctx, ProduceService::class.java)) } catch (_: Throwable) { }
+        if (Build.VERSION.SDK_INT >= 33) {
+            try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (_: Throwable) { }
+        }
     }
-    DisposableEffect(Unit) { onDispose { runner.stop(); player.release() } }
+    DisposableEffect(Unit) { onDispose { player.release() } }
 
     fun showOverlay(kind: String) { orb.fanOpen = false; orb.hotIndex = -1; overlay = kind }
     BackHandler(enabled = overlay.isNotEmpty() || orb.fanOpen || tab != 0) {
@@ -149,6 +162,7 @@ private fun AppShell() {
         val (ps, ns) = tracks()
         if (ps.isEmpty()) { toast("还没有合成好的音频"); return }
         player.play(ps, ns, id = "scope:$scope:${state.activeBook}")
+        miniHidden = false
         toast("开始播放 ${ps.size} 段")
     }
     fun pasteDirect() {
@@ -186,8 +200,18 @@ private fun AppShell() {
             toast(if (err.isBlank()) "拉到 $n 条中继请求，已建任务并留档" else "中继拉取失败：$err")
         }
     }
+    fun uploadLog(imageUri: Uri?) {
+        ioScope.launch {
+            val img = imageUri?.let { u -> withContext(Dispatchers.IO) { LogUpload.compress(ctx, u) } }
+            val (ok, msg) = withContext(Dispatchers.IO) {
+                LogUpload.upload(ctx, state.relayRepo, state.relayToken, VER, img,
+                    if (img != null) "用户主动附上的截图" else "")
+            }
+            toast(if (ok) "诊断日志已传到 $msg" else "上传失败：$msg")
+            EventLog.log(ctx, "LOG_UPLOAD", "ok=$ok image=${img != null}")
+        }
+    }
 
-    // 系统文件选择器：导入电子书（txt / epub），按章建任务，书名进书架。
     val pickBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         try {
@@ -220,13 +244,21 @@ private fun AppShell() {
         AudioExport.saveTree(ctx, uri)
         toast("导出目录已记住，点「导出章成品到已选目录」即可")
     }
+    val pickLogImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uploadLog(uri)   // 取消选图 = 不带图上传，不阻塞
+    }
 
     val bookProgress = run {
         val ts = state.tasks.filter { it.scope == "电子书" && (state.activeBook.isBlank() || it.bookTitle == state.activeBook) }
         val total = ts.sumOf { it.segs.size }
-        val done = ts.sumOf { t -> t.segs.count { it.state == io.github.zjh1934.nianbai.core.derive.TaskState.DONE } }
+        val done = ts.sumOf { t -> t.segs.count { it.state == TaskState.DONE } }
         if (total == 0) 0f else done.toFloat() / total
     }
+    val pendingCount = state.tasks.sumOf { t ->
+        t.segs.count { it.state == TaskState.QUEUED || it.state == TaskState.SYNTHESIZING }
+    }
+    val chapterBook = if (overlay.startsWith("chapters:")) overlay.removePrefix("chapters:") else ""
+    val readTask = if (overlay.startsWith("read:")) state.tasks.firstOrNull { it.id == overlay.removePrefix("read:") } else null
     val overlayOpen = overlay == "log" || overlay == "about" || overlay.startsWith("seg:")
     val overlayTitle = when {
         overlay.startsWith("seg:") -> "这一块的正文"
@@ -305,6 +337,8 @@ private fun AppShell() {
                                 onOpenLog = { showOverlay("log") },
                                 onOpenAbout = { showOverlay("about") },
                                 onPullRelay = { pullRelay() },
+                                onUploadLog = { uploadLog(null) },
+                                onUploadLogImage = { pickLogImage.launch("image/*") },
                             )
                         }
                     }
@@ -316,13 +350,29 @@ private fun AppShell() {
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }
+            // 全局迷你播放条：盖在底部坞上方，不占 Column 高度
+            MiniPlayerBar(
+                ui = playback, show = !miniHidden,
+                onOpen = { tab = 2 },
+                onPlayPause = {
+                    if (playback.playing) player.pause()
+                    else if (playback.index >= 0) player.resume() else playAll()
+                },
+                onNext = { player.next() },
+                onClose = { miniHidden = true },
+                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)
+            )
             OrbFanLayer(orb, Modifier.fillMaxSize())
             ScopeSwitchSheet(
                 open = overlay == "scope", scope = scope, scopes = scopes,
                 onScope = { repo.setScope(it) }, onClose = { overlay = "" },
                 books = state.books, activeBook = state.activeBook,
                 onBook = { repo.setActiveBook(it) }, bookProgress = bookProgress,
-                onImportBook = { pickBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) }
+                onImportBook = { pickBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) },
+                onOpenBook = { title ->
+                    repo.setActiveBook(title); repo.setScope("电子书")
+                    showOverlay("chapters:$title")
+                }
             )
             ComposeSheet(
                 open = overlay == "compose", onClose = { overlay = "" },
@@ -346,6 +396,37 @@ private fun AppShell() {
                     else copy(overlayBody)
                 }
             )
+            // 章节目录 / 阅读：整屏页，盖住底部坞与扇形层
+            if (chapterBook.isNotEmpty()) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    ChapterHubPage(
+                        bookTitle = chapterBook, repo = repo,
+                        onClose = { overlay = "" },
+                        onPlayChapter = { t -> playTask(t); miniHidden = false; tab = 2; overlay = "" },
+                        onRead = { t -> showOverlay("read:${t.id}") },
+                        onToast = { toast(it) },
+                    )
+                }
+            }
+            if (readTask != null) {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    ReadPage(task = readTask, onClose = { showOverlay("chapters:${readTask.bookTitle ?: readTask.title}") })
+                }
+            }
+            // 冷启动续跑询问：只问一次，用户说不做就真停（不偷偷自动跑）
+            if (!resumeAsked && pendingCount > 0) {
+                AlertDialog(
+                    onDismissRequest = { resumeAsked = true },
+                    title = { Text("还有 $pendingCount 块没做完") },
+                    text = { Text("上次退到一半。已做好的块不会重做，接着从缺的那块往下走。") },
+                    confirmButton = {
+                        TextButton(onClick = { repo.setStopped(false); resumeAsked = true }) { Text("接着做") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = { repo.setStopped(true); resumeAsked = true }) { Text("先不做") }
+                    }
+                )
+            }
         }
     }
 }

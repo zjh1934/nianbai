@@ -196,6 +196,7 @@ fun ScopeSwitchSheet(
     onBook: (String) -> Unit = {},
     bookProgress: Float = 0f,
     onImportBook: () -> Unit = {},
+    onOpenBook: (String) -> Unit = {},
 ) {
     // 与短按输入页一致：遮罩原地淡入淡出，只有面板滑入滑出。
     Box(Modifier.fillMaxSize()) {
@@ -330,6 +331,13 @@ fun ScopeSwitchSheet(
                                 Text(b.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f), maxLines = 1)
                                 Text("${b.chapterCount} 章", fontSize = 11.sp, color = Muted)
+                                Spacer(Modifier.width(8.dp))
+                                Box(Modifier.clip(RoundedCornerShape(9.dp))
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .clickable { onClose(); onBook(b.title); onOpenBook(b.title) }
+                                    .padding(horizontal = 9.dp, vertical = 5.dp)) {
+                                    Text("目录", fontSize = 10.sp, color = BlueHi)
+                                }
                                 if (b.title == activeBook) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
                             }
                         }
@@ -1028,6 +1036,66 @@ fun SimpleOverlay(
                 }
                 Spacer(Modifier.height(12.dp))
                 SmallPill(copyLabel) { onCopy(body) }
+            }
+        }
+    }
+}
+
+
+/**
+ * v0.4.0 · 全局迷你播放条（对照老听本 PlayerSheet 常驻条语义，按念白形态收成一条）。
+ * 不占底部坞的高度：覆盖在坞上方，有点播历史才出现；点条跳播放器 Tab，
+ * 右侧就地播/暂停/下一首。下滑收起交给点 ×，不做整屏跟手动画（那是播放器页的事）。
+ */
+@Composable
+fun MiniPlayerBar(
+    ui: PlaybackUi,
+    show: Boolean = true,
+    onOpen: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = show && ui.total > 0,
+        enter = slideInVertically { it } + androidx.compose.animation.fadeIn(),
+        exit = slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+        modifier = modifier
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(52.dp)
+                .clip(RoundedCornerShape(16.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(0.5.dp, Hair, RoundedCornerShape(16.dp))
+                .clickable { onOpen() }
+                .padding(horizontal = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(BlueLo),
+                contentAlignment = Alignment.Center) {
+                Glyph(if (ui.playing) GlyphKind.PAUSE else GlyphKind.PLAY, BlueHi, 15.dp)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text(ui.label.ifBlank { "还没有在播放" }, fontSize = 12.sp,
+                    color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                Text("${ui.index + 1} / ${ui.total} · ${mmss(ui.positionMs)} / ${mmss(ui.durationMs)}",
+                    fontSize = 10.sp, color = Muted, maxLines = 1)
+            }
+            Box(Modifier.size(32.dp).clip(CircleShape)
+                .clickable { onPlayPause() }, contentAlignment = Alignment.Center) {
+                Glyph(if (ui.playing) GlyphKind.PAUSE else GlyphKind.PLAY, Muted, 16.dp)
+            }
+            Spacer(Modifier.width(2.dp))
+            Box(Modifier.size(32.dp).clip(CircleShape)
+                .clickable { onNext() }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.NEXT, Muted, 16.dp)
+            }
+            Spacer(Modifier.width(2.dp))
+            Box(Modifier.size(28.dp).clip(CircleShape)
+                .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("×", fontSize = 15.sp, color = Muted)
             }
         }
     }

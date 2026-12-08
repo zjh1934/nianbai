@@ -65,6 +65,11 @@ data class NbState(
     val relayToken: String = "",
     val updateAt: Long = 0L,
     val updateVersion: String = "",
+    val voiceDims: String = "",                 // 12 维音色编辑，VoiceDimensions.encode
+    val userPresetsVoice: String = "",          // 自建描述预设 · 声音 slot
+    val userPresetsStyle: String = "",          // 自建描述预设 · 风格 slot
+    val onlyChapters: String = "",              // 勾章制作：逗号分隔的章名，空 = 全部
+    val lastNotifAsk: Long = 0L,
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */

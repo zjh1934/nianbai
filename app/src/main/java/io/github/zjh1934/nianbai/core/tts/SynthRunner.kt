@@ -83,8 +83,14 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
         } catch (_: Throwable) { false }
     }
     private fun paramsFor(s: NbState, text: String): SynthParams {
-        val preset = DescPresets.find(s.presetId)?.long.orEmpty()
-        val base = listOf(preset, s.extraInstruct).filter { it.isNotBlank() }.joinToString("。")
+        val builtin = DescPresets.find(s.presetId)?.long.orEmpty()
+        val userVoice = DescPresetStore.decode(s.userPresetsVoice)
+            .firstOrNull { it.id == s.presetId }?.long.orEmpty()
+        val userStyle = DescPresetStore.decode(s.userPresetsStyle)
+            .firstOrNull { it.id == s.presetId }?.long.orEmpty()
+        val dims = VoiceDimensions.render(VoiceDimensions.parse(s.voiceDims))
+        val base = listOf(builtin, userVoice, userStyle, dims, s.extraInstruct)
+            .filter { it.isNotBlank() }.joinToString("。")
         val instruct = if (s.nonVerbal) NonVerbal.instruct(base, text) else base
         return s.params.copy(
             lang = s.params.lang.ifBlank { "Chinese" },
@@ -106,12 +112,14 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
 
     fun start() {
         if (job?.isActive == true) return
-        repo.recoverInterrupted()
+        if (repo.state.value.autoResume) repo.recoverInterrupted()
         job = scope.launch {
             while (isActive) {
                 val s = repo.state.value
-                val task = s.tasks.firstOrNull { t -> t.segs.any { it.state == TaskState.QUEUED } }
-                if (task == null || (s.stopped && !s.autoResume)) { delay(400); continue }
+                val task = s.tasks.firstOrNull { t ->
+                    t.segs.any { it.state == TaskState.QUEUED } && repo.chapterAllowed(t.chapter)
+                }
+                if (task == null || s.stopped) { delay(400); continue }
                 val seg = task.segs.first { it.state == TaskState.QUEUED }
                 // 只拦本地电子书制作；远端/网关/单段合成不受影响
                 if (task.scope == "电子书" && task.origin != "gateway" && lowBatteryBlocked()) {

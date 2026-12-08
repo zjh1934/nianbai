@@ -102,7 +102,9 @@ class NbRepository(private val ctx: Context) {
     fun setScope(s: String) = update { it.copy(scope = s) }
     fun setRemote(e: Endpoint) = update { it.copy(remote = e) }
     fun setLan(e: Endpoint) = update { it.copy(lan = e) }
-    fun addBook(b: BookEntry) = update { it.copy(books = it.books + b, activeBook = b.title) }
+    fun addBook(b: BookEntry) = update {
+        it.copy(books = it.books + b, activeBook = b.title, onlyChapters = "")
+    }
     fun setActiveBook(title: String) = update { it.copy(activeBook = title) }
     fun removeBook(id: String) {
         val b = _state.value.books.firstOrNull { it.id == id } ?: return
@@ -129,6 +131,17 @@ class NbRepository(private val ctx: Context) {
     fun setGatewayPort(v: Int) = update { it.copy(gatewayPort = v) }
     fun setRelay(repo: String, token: String) = update { it.copy(relayRepo = repo, relayToken = token) }
     fun setUpdate(version: String, at: Long) = update { it.copy(updateVersion = version, updateAt = at) }
+    fun setVoiceDims(v: String) = update { it.copy(voiceDims = v) }
+    fun setUserPresetsVoice(v: String) = update { it.copy(userPresetsVoice = v) }
+    fun setUserPresetsStyle(v: String) = update { it.copy(userPresetsStyle = v) }
+    fun setOnlyChapters(v: String) = update { it.copy(onlyChapters = v) }
+    fun setLastNotifAsk(v: Long) = update { it.copy(lastNotifAsk = v) }
+    /** 按章名集合过滤队列：空集合 = 全部放行。只影响「接下来做谁」，不删任何数据。 */
+    fun chapterAllowed(chapter: String?): Boolean {
+        val only = _state.value.onlyChapters
+        if (only.isBlank()) return true
+        return only.split(',').map { it.trim() }.contains(chapter ?: "")
+    }
 
     private fun persist(s: NbState) {
         try {
@@ -166,6 +179,9 @@ class NbRepository(private val ctx: Context) {
                 put("gatewayEnabled", s.gatewayEnabled); put("gatewayPort", s.gatewayPort)
                 put("relayRepo", s.relayRepo); put("relayToken", s.relayToken)
                 put("updateAt", s.updateAt); put("updateVersion", s.updateVersion)
+                put("voiceDims", s.voiceDims); put("userPresetsVoice", s.userPresetsVoice)
+                put("userPresetsStyle", s.userPresetsStyle); put("onlyChapters", s.onlyChapters)
+                put("lastNotifAsk", s.lastNotifAsk)
             }
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(root.toString()); tmp.renameTo(file)
@@ -218,6 +234,11 @@ class NbRepository(private val ctx: Context) {
                 gatewayEnabled = r.optBoolean("gatewayEnabled", false), gatewayPort = r.optInt("gatewayPort", 8765),
                 relayRepo = r.optString("relayRepo", ""), relayToken = r.optString("relayToken", ""),
                 updateAt = r.optLong("updateAt", 0L), updateVersion = r.optString("updateVersion", ""),
+                voiceDims = r.optString("voiceDims", ""),
+                userPresetsVoice = r.optString("userPresetsVoice", ""),
+                userPresetsStyle = r.optString("userPresetsStyle", ""),
+                onlyChapters = r.optString("onlyChapters", ""),
+                lastNotifAsk = r.optLong("lastNotifAsk", 0L),
             )
         } catch (_: Throwable) { NbState() }
     }

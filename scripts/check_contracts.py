@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 20' not in g:
-    errs.append('versionCode 未递增到 20')
+if 'versionCode = 21' not in g:
+    errs.append('versionCode 未递增到 21')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.3.0':
-    errs.append('版本号不是 0.3.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.4.0':
+    errs.append('版本号不是 0.4.0')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -441,7 +441,7 @@ for a in ['fun derive(', 'fun split(text: String, maxLen: Int = 50',
           'class WavPlayer', 'MediaPlayer', 'fun addTask(', 'fun persist(']:
     if a not in allcore:
         errs.append('功能链路缺 ' + a)
-for a in ['repo.addTask(', 'runner.start()', 'SynthRunner(ctx, repo)',
+for a in ['repo.addTask(', 'runner.start()', 'AppGraph.runner(ctx)',
           'pickBook.launch', 'pickModel.launch', 'ModelStore.import',
           'derive(state, NativeTts.available)', 'onSubmit = {', 'onPick = {']:
     if a not in main:
@@ -488,7 +488,7 @@ for a in ['data class PlaybackUi', 'ListenState.get', 'PlaybackParams', 'fun nex
 for a in ['fun pull(', 'RequestArchive.RELAY']:
     if a not in (core / 'request/RelayClient.kt').read_text(encoding='utf-8'):
         errs.append('跨网中继缺 ' + a)
-for a in ['GatewayServer(ctx, repo', 'SimpleOverlay(', 'onSegClick =', 'onRetry =',
+for a in ['ProduceService::class.java', 'SimpleOverlay(', 'onSegClick =', 'onRetry =',
           'onPullRelay =', 'AudioExport.export(', 'UpdateChecker.check(',
           'NianBaiTheme(theme = state.theme']:
     if a not in main:
@@ -497,7 +497,41 @@ for a in ['fun ToggleRow(', 'SamplingPresets.ALL', 'RequestArchive.list(']:
     if a not in pages:
         errs.append('更多/调音台没接 v0.3.0 功能 ' + a)
 
+# ── v0.4.0：前台服务 / 章节目录 / 阅读 / 12维 / 自建预设 / 上传 / 迷你条 / 续跑询问 ──
+for f in ['derive/AppGraph.kt','service/ProduceService.kt','tts/VoiceDimensions.kt',
+          'diag/SynthErrors.kt','diag/LogUpload.kt','book/ReadingState.kt']:
+    if not (core / f).is_file():
+        errs.append('v0.4.0 功能层缺 ' + f)
+ps = (core / 'service/ProduceService.kt').read_text(encoding='utf-8')
+for a in ['class ProduceService', 'FOREGROUND_SERVICE_TYPE_DATA_SYNC', 'START_STICKY',
+          'RelayClient.pull(', 'ACTION_STOP', 'ACTION_RESUME', 'NotificationCompat.Builder',
+          'lastGatewayKey']:
+    if a not in ps: errs.append('前台服务缺 ' + a)
+mf = (root / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8')
+for a in ['android.permission.FOREGROUND_SERVICE', 'POST_NOTIFICATIONS',
+          'foregroundServiceType="dataSync"', '.core.service.ProduceService']:
+    if a not in mf: errs.append('Manifest 缺 ' + a)
+for a in ['startForegroundService(Intent(ctx, ProduceService::class.java))',
+          'AppGraph.repo(ctx)', 'AppGraph.runner(ctx)', 'MiniPlayerBar(',
+          'ChapterHubPage(', 'ReadPage(', 'LogUpload.upload(', 'LogUpload.compress(',
+          'AlertDialog(', 'resumeAsked', 'onUploadLogImage =', 'onOpenBook =']:
+    if a not in main: errs.append('MainActivity 没接 v0.4.0 功能 ' + a)
+for a in ['fun ChapterHubPage(', 'fun ReadPage(', 'SelectionContainer',
+          'fun UserPresetCard(', 'VoiceDimensions.ALL', 'setOnlyChapters(',
+          'SynthErrors.short(']:
+    if a not in pages: errs.append('Pages 没接 v0.4.0 功能 ' + a)
+for a in ['fun MiniPlayerBar(', 'show: Boolean', 'onOpenBook: (String) -> Unit']:
+    if a not in chrome: errs.append('Chrome 没接 v0.4.0 功能 ' + a)
+vd = (core / 'tts/VoiceDimensions.kt').read_text(encoding='utf-8')
+for a in ['object VoiceDimensions', 'fun render(', 'fun encode(', 'fun parse(',
+          'object DescPresetStore', 'fun save(', 'fun delete(']:
+    if a not in vd: errs.append('12维/自建预设缺 ' + a)
+sr = (core / 'tts/SynthRunner.kt').read_text(encoding='utf-8')
+for a in ['VoiceDimensions.render', 'DescPresetStore.decode', 'chapterAllowed(',
+          'if (task == null || s.stopped)', 'if (repo.state.value.autoResume)']:
+    if a not in sr: errs.append('合成链路没接 v0.4.0 ' + a)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.3.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.4.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

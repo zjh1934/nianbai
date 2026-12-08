@@ -87,6 +87,7 @@ class GatewayServer(
         o.write(head.toByteArray(Charsets.UTF_8)); o.write(b)
     }
     fun stop() {
+        if (!running && socket == null && job == null) return
         running = false
         try { socket?.close() } catch (_: Throwable) { }
         socket = null; job?.cancel(); job = null

@@ -1,0 +1,86 @@
+package io.github.zjh1934.nianbai.core.diag
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.net.Uri
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Base64
+import java.util.Date
+import java.util.Locale
+
+/**
+ * v0.4.0 · 上传诊断日志（对照老听本 core/LogUpload / LogUploadImages 语义重写）。
+ * 复用「跨网中继」里填的仓库与 Token；正文是脱敏摘要 + 24h 日志，不含正文/书名/Token。
+ * 可带一张图：长边 1080、JPEG q82 起、目标 320KB，绝不自动上传，用户点一次才发。
+ * 单次会话上限 16MiB 由「只带一张」天然满足。
+ */
+object LogUpload {
+    private const val LONG_EDGE = 1080
+    private const val TARGET_BYTES = 320 * 1024
+
+    fun compress(ctx: Context, uri: Uri): ByteArray? = try {
+        val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
+        val probe = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeByteArray(raw, 0, raw.size, probe)
+        val scale = maxOf(probe.outWidth, probe.outHeight).toFloat() / LONG_EDGE
+        val sample = if (scale > 1f) (scale.toInt()).coerceAtLeast(1) else 1
+        val opt = BitmapFactory.Options().apply { inSampleSize = sample }
+        val bmp = BitmapFactory.decodeByteArray(raw, 0, raw.size, opt) ?: return null
+        var q = 82
+        var out: ByteArray
+        do {
+            val bos = ByteArrayOutputStream()
+            bmp.compress(Bitmap.CompressFormat.JPEG, q, bos)
+            out = bos.toByteArray()
+            q -= 8
+        } while (out.size > TARGET_BYTES && q >= 30)
+        bmp.recycle()
+        out
+    } catch (_: Throwable) { null }
+
+    /** 返回 (是否成功, 仓内路径或错误原因)。零凭据落日志。 */
+    fun upload(ctx: Context, repoPath: String, token: String, version: String,
+               image: ByteArray? = null, caption: String = ""): Pair<Boolean, String> {
+        if (repoPath.isBlank()) return false to "还没填仓库 owner/repo"
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val path = "diagnostics/nianbai-$stamp.md"
+        val body = buildString {
+            append("# 念白 v").append(version).append(" 诊断日志\n\n")
+            append("> 只保留最近 24 小时；不含朗读正文、书名、音色描述、Token。\n\n")
+            append("```\n").append(EventLog.summary(ctx, version)).append("\n```\n\n")
+            append("## 原文事件\n\n```\n").append(EventLog.filtered(ctx, 0)).append("\n```\n")
+            if (image != null) {
+                append("\n## 截图\n\n").append(caption.replace("\n", " ").take(120)).append("\n\n")
+                append("![截图](data:image/jpeg;base64,")
+                    .append(Base64.getEncoder().encodeToString(image)).append(")\n")
+            }
+        }
+        val payload = JSONObject()
+            .put("message", "nianbai: diagnostic $stamp")
+            .put("content", Base64.getEncoder().encodeToString(body.toByteArray(Charsets.UTF_8)))
+            .toString()
+        var conn: HttpURLConnection? = null
+        return try {
+            conn = (URL("https://api.github.com/repos/${repoPath.trim()}/contents/$path")
+                .openConnection() as HttpURLConnection).apply {
+                requestMethod = "PUT"; doOutput = true
+                connectTimeout = 15_000; readTimeout = 60_000
+                setRequestProperty("Content-Type", "application/json")
+                setRequestProperty("User-Agent", "nianbai-log-upload")
+                setRequestProperty("Accept", "application/vnd.github+json")
+                if (token.isNotBlank()) setRequestProperty("Authorization", "Bearer $token")
+            }
+            conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code in 200..299) true to "$repoPath/$path"
+            else false to "仓库返回 HTTP $code（Token 可能失效）"
+        } catch (t: Throwable) {
+            false to (t.message ?: t.javaClass.simpleName)
+        } finally { conn?.disconnect() }
+    }
+}

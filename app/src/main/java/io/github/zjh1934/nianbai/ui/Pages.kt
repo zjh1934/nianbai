@@ -14,6 +14,12 @@ import io.github.zjh1934.nianbai.core.tts.ParamCatalog
 import io.github.zjh1934.nianbai.core.tts.ModelLinks
 import io.github.zjh1934.nianbai.core.diag.EventLog
 import io.github.zjh1934.nianbai.core.request.RequestArchive
+import io.github.zjh1934.nianbai.core.tts.VoiceDimensions
+import io.github.zjh1934.nianbai.core.tts.DescPresetStore
+import io.github.zjh1934.nianbai.core.tts.UserPreset
+import io.github.zjh1934.nianbai.core.diag.SynthErrors
+import io.github.zjh1934.nianbai.core.book.ReadingState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import io.github.zjh1934.nianbai.core.tts.NativeTts
 import io.github.zjh1934.nianbai.core.tts.SynthParams
 import androidx.compose.runtime.collectAsState
@@ -419,9 +425,10 @@ private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit, onRetry: (NbTas
     val done = task.segs.count { it.state == TaskState.DONE }
     val doing = task.segs.count { it.state == TaskState.SYNTHESIZING }
     val failed = task.segs.count { it.state == TaskState.FAILED }
+    val err = task.segs.firstOrNull { it.state == TaskState.FAILED }?.error
     val meta = "${task.segs.size} 块 · $done 已完成" +
         (if (doing > 0) " · $doing 合成中" else "") +
-        (if (failed > 0) " · $failed 失败" else "")
+        (if (failed > 0) " · $failed 失败：${SynthErrors.short(err)}" else "")
     Row(
         Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp)
@@ -692,6 +699,55 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit) {
                 }
             }
         }
+        if (mode == "voice_design") {
+            Spacer(Modifier.height(12.dp))
+            SoftCard(Modifier.fillMaxWidth()) {
+                var dimOpen by remember { mutableStateOf(false) }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("12 维音色编辑", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
+                        .clickable { dimOpen = !dimOpen }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(if (dimOpen) "收起" else "展开", fontSize = 11.sp, color = BlueHi)
+                    }
+                }
+                val dims = VoiceDimensions.parse(state.voiceDims)
+                Text(VoiceDimensions.render(dims).ifBlank { "全不指定 · 用描述预设或中性声" },
+                    fontSize = 11.sp, color = Muted, maxLines = 2)
+                if (dimOpen) {
+                    Spacer(Modifier.height(8.dp))
+                    VoiceDimensions.ALL.forEach { d ->
+                        Text(d.label, fontSize = 11.sp, color = Muted)
+                        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                            d.options.forEach { opt ->
+                                val on = (dims[d.key] ?: "不指定") == opt
+                                Box(Modifier.padding(end = 6.dp, top = 4.dp, bottom = 4.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (on) BlueLo else MaterialTheme.colorScheme.background)
+                                    .clickable {
+                                        val next = dims.toMutableMap()
+                                        if (opt == "不指定") next.remove(d.key) else next[d.key] = opt
+                                        repo.setVoiceDims(VoiceDimensions.encode(next))
+                                    }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                                    Text(opt, fontSize = 11.sp,
+                                        color = if (on) BlueHi else Muted, maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    SmallPill("清空 12 维") { repo.setVoiceDims("") }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            UserPresetCard("自建描述预设 · 声音", state.userPresetsVoice, preset,
+                onPick = { repo.setPreset(it) }, onSave = { repo.setUserPresetsVoice(it) },
+                onToast = onToast)
+            Spacer(Modifier.height(12.dp))
+            UserPresetCard("自建描述预设 · 风格", state.userPresetsStyle, preset,
+                onPick = { repo.setPreset(it) }, onSave = { repo.setUserPresetsStyle(it) },
+                onToast = onToast)
+        }
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
             Text("附加语气（不冲淡身份层）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -856,6 +912,8 @@ fun MorePage(
     onOpenLog: () -> Unit,
     onOpenAbout: () -> Unit,
     onPullRelay: () -> Unit,
+    onUploadLog: () -> Unit,
+    onUploadLogImage: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val state by repo.state.collectAsState()
@@ -1010,6 +1068,8 @@ fun MorePage(
             MoreRow("运行日志（24h · 可筛选）") { onOpenLog() }
             MoreRow("复制脱敏诊断摘要") { onCopy(EventLog.summary(ctx, "0.3.0")) }
             MoreRow("导出完整日志") { onExportLog() }
+            MoreRow("上传诊断日志（纯文本）") { onUploadLog() }
+            MoreRow("上传诊断日志（带一张截图）") { onUploadLogImage() }
             MoreRow("选导出目录") { onPickExportTree() }
             MoreRow("导出章成品到已选目录") { onExportAudio() }
             MoreRow("拉取一次中继请求") { onPullRelay() }
@@ -1041,5 +1101,227 @@ private fun MoreRow(name: String, onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically) {
         Text(name, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
         Text("›", fontSize = 15.sp, color = Muted)
+    }
+}
+
+
+/** v0.4.0 · 用户自建描述预设：短名给列表，长文才进模型；同名覆盖、可删。 */
+@Composable
+private fun UserPresetCard(
+    title: String,
+    raw: String,
+    selected: String,
+    onPick: (String) -> Unit,
+    onSave: (String) -> Unit,
+    onToast: (String) -> Unit,
+) {
+    var short by remember { mutableStateOf("") }
+    var long by remember { mutableStateOf("") }
+    val items = DescPresetStore.decode(raw)
+    SoftCard(Modifier.fillMaxWidth()) {
+        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            BasicTextField(value = short, onValueChange = { short = it }, modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                decorationBox = { inner -> if (short.isEmpty()) Text("短名（给列表看）", fontSize = 12.sp, color = Muted); inner() })
+        }
+        Spacer(Modifier.height(6.dp))
+        Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp))
+            .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
+            BasicTextField(value = long, onValueChange = { long = it }, modifier = Modifier.fillMaxWidth(),
+                textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                decorationBox = { inner -> if (long.isEmpty()) Text("详细描述（真正喂给模型的那一份）", fontSize = 12.sp, color = Muted); inner() })
+        }
+        Spacer(Modifier.height(8.dp))
+        SmallPill("保存这条") {
+            val (next, msg) = DescPresetStore.save(raw, short, long)
+            onSave(next); onToast(msg)
+            if (msg.startsWith("已保存")) { short = ""; long = "" }
+        }
+        Spacer(Modifier.height(8.dp))
+        items.forEach { u ->
+            Row(Modifier.fillMaxWidth()
+                .clip(RoundedCornerShape(10.dp))
+                .background(if (selected == u.id) BlueLo else Color.Transparent)
+                .clickable { onPick(u.id); onToast("已选「${u.short}」") }
+                .padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(u.short, fontSize = 12.sp, color = if (selected == u.id) BlueHi else MaterialTheme.colorScheme.onSurface)
+                    Text(u.long.take(26), fontSize = 10.sp, color = Muted, maxLines = 1)
+                }
+                Text("删", fontSize = 11.sp, color = Color(0xFFD64545),
+                    modifier = Modifier.clickable { onSave(DescPresetStore.delete(raw, u.id)) })
+            }
+        }
+        if (items.isEmpty()) Text("还没有自建预设", fontSize = 11.sp, color = Muted)
+    }
+}
+
+/**
+ * v0.4.0 · 章节目录页（对照老听本 ChapterHub.kt 的「勾要做哪几章」语义重写）。
+ * 勾章不删任何数据：只写 onlyChapters，队列跳过没勾的章；已做好的块一个不动。
+ * 每章显示真实块数/状态、失败短码，可单章播放成品、重做失败块、读正文、删书。
+ */
+@Composable
+fun ChapterHubPage(
+    bookTitle: String,
+    repo: NbRepository,
+    onClose: () -> Unit,
+    onPlayChapter: (NbTask) -> Unit,
+    onRead: (NbTask) -> Unit,
+    onToast: (String) -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val state by repo.state.collectAsState()
+    val chapters = state.tasks.filter { it.scope == "电子书" && it.bookTitle == bookTitle }
+    val only = state.onlyChapters.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    var picked by remember { mutableStateOf(only) }
+    val failed = chapters.sumOf { t -> t.segs.count { it.state == TaskState.FAILED } }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+                .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("‹", fontSize = 20.sp, color = Muted)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(bookTitle, fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
+            Text("${chapters.size} 章", fontSize = 12.sp, color = Muted)
+        }
+        Spacer(Modifier.height(12.dp))
+        SoftCard(Modifier.fillMaxWidth()) {
+            Text("勾「做哪几章」", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Text("只影响接下来做谁；已完成的块和导入的原文都不动。留空 = 全部。",
+                fontSize = 11.sp, color = Muted)
+            Spacer(Modifier.height(10.dp))
+            Row {
+                SmallPill("制作选中 ${picked.size} 章") {
+                    repo.setOnlyChapters(picked.joinToString(","))
+                    repo.setStopped(false)
+                    onToast(if (picked.isEmpty()) "改回全部章" else "只做选中的 ${picked.size} 章")
+                }
+                Spacer(Modifier.width(8.dp))
+                SmallPill("全选") { picked = chapters.map { it.chapter ?: "正文" }.toSet(); onToast("已全选") }
+            }
+            if (failed > 0) {
+                Spacer(Modifier.height(8.dp))
+                SmallPill("重做全部失败块（$failed）") {
+                    chapters.forEach { repo.retryFailed(it.id) }
+                    onToast("失败块已重新排队")
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        chapters.forEachIndexed { i, t ->
+            val name = t.chapter ?: "正文"
+            val done = t.segs.count { it.state == TaskState.DONE }
+            val doing = t.segs.count { it.state == TaskState.SYNTHESIZING }
+            val bad = t.segs.count { it.state == TaskState.FAILED }
+            val st = when { bad > 0 -> Color(0xFFD64545); doing > 0 -> Blue; done == t.segs.size -> Good; else -> Muted }
+            SoftCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(24.dp).clip(RoundedCornerShape(7.dp))
+                        .border(1.dp, if (name in picked) Blue else Hair, RoundedCornerShape(7.dp))
+                        .background(if (name in picked) Blue else Color.Transparent)
+                        .clickable {
+                            picked = if (name in picked) picked - name else picked + name
+                        }, contentAlignment = Alignment.Center) {
+                        if (name in picked) Glyph(GlyphKind.CHECK, Color.White, 14.dp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("${i + 1}. $name", fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                        Text("$done / ${t.segs.size} 块" +
+                            (if (doing > 0) " · $doing 合成中" else "") +
+                            (if (bad > 0) " · $bad 失败：${SynthErrors.short(t.segs.firstOrNull { it.state == TaskState.FAILED }?.error)}" else ""),
+                            fontSize = 11.sp, color = st, maxLines = 1)
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.fillMaxWidth(if (t.segs.isEmpty()) 0f else done.toFloat() / t.segs.size)
+                        .height(4.dp).clip(CircleShape).background(st))
+                }
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    SmallPill("读正文") { onRead(t) }
+                    Spacer(Modifier.width(8.dp))
+                    SmallPill("播这章") {
+                        if (t.mergedWav == null && done < t.segs.size) onToast("这章还没做完，先做块")
+                        else onPlayChapter(t)
+                    }
+                    if (bad > 0) {
+                        Spacer(Modifier.width(8.dp))
+                        SmallPill("重做失败") { repo.retryFailed(t.id); onToast("已重新排队") }
+                    }
+                }
+            }
+        }
+        if (chapters.isEmpty()) {
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text("这本书还没有章节任务", fontSize = 13.sp, color = Muted)
+                Spacer(Modifier.height(8.dp))
+                SmallPill("删掉这本书") {
+                    state.books.firstOrNull { it.title == bookTitle }?.let { repo.removeBook(it.id) }
+                    onToast("已从书架移除"); onClose()
+                }
+            }
+        }
+        if (chapters.isNotEmpty()) {
+            Spacer(Modifier.height(8.dp))
+            SmallPill("删掉整本书（含任务）") {
+                state.books.firstOrNull { it.title == bookTitle }?.let { repo.removeBook(it.id) }
+                ReadingState.forget(ctx, bookTitle)
+                onToast("已从书架移除，任务一起清掉"); onClose()
+            }
+        }
+    }
+}
+
+/**
+ * v0.4.0 · 阅读页：每段一个独立 SelectionContainer（整章只包一个容器，
+ * 滚动后框架找不到已回收段落会崩，老听本 1.1.83 踩过），段内选词复制照旧；
+ * 代价是不能跨多段连续拖选，阅读进度按「书名|章名」记段号。
+ */
+@Composable
+fun ReadPage(task: NbTask, onClose: () -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val key = "${task.bookTitle ?: task.title}|${task.chapter ?: "正文"}"
+    val start = ReadingState.get(ctx, key)
+    val scroll = rememberScrollState(start * 90)
+    val paras = task.fullText.split(Regex("\\n{1,}")).filter { it.isNotBlank() }
+    LaunchedEffect(scroll.value) {
+        val para = (scroll.value / 90).coerceIn(0, paras.lastIndex.coerceAtLeast(0))
+        ReadingState.save(ctx, key, para)
+    }
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)
+        .verticalScroll(scroll).padding(bottom = 96.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+                .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("‹", fontSize = 20.sp, color = Muted)
+            }
+            Spacer(Modifier.width(10.dp))
+            Text(task.chapter ?: "正文", fontSize = 16.sp, fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
+            Text("${paras.size} 段", fontSize = 11.sp, color = Muted)
+        }
+        Spacer(Modifier.height(12.dp))
+        paras.forEach { para ->
+            SelectionContainer {
+                Text(para.trim(), fontSize = 15.sp, lineHeight = 26.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp))
+            }
+        }
     }
 }
