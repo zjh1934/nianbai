@@ -3,11 +3,11 @@
 """发版后把最新 APK 与 updates.atom 同步到分发仓，供下载器订阅。
 
 分发仓：zjh1934/nianbai-apk（与老听本的 ting-ben-apk 同构）。
-订阅链接固定用 **`@main` 别名**，不用无别名写法：jsdelivr 的默认分支路径有 12h
-长缓存，无别名解析到「默认分支最新 commit」时边缘节点不一定即时回填（v0.1.9 实测无别名
-停在 v0.1.8、@main 已是 v0.1.9）。`@main` 是 CI 每次 purge 的第一种形式，发版时会被
-主动刷新；自检连续 6 轮验它，不再是「CI 全绿但订阅源停旧版」。链接固定不用每版换。
-订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
+订阅链接固定用**无别名**写法 v0.1.16 起：实测 @main 别名被 jsdelivr 边缘缓存钉在
+v0.1.15、连续两轮 purge 都只前进一版；同一时刻无别名 / @latest / @sha / raw 四种
+写法全部指向本版 v0.1.16。无别名路径同样 purge，且自检连续 6 轮验它；
+@main 只作参考探针打印，不再决定自检成败（分支引用缓存 12h 不强求即时回填）。
+订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk/updates.atom
 """
 import base64
 import datetime
@@ -26,7 +26,7 @@ PAT = os.environ.get("DIST_PAT") or os.environ.get("GH_PAT") or ""
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VER = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 APK_NAME = f"nianbai-v{VER}.apk"
-FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
+FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"
 APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"
 RELEASE_APK = (
     f"https://github.com/{OWNER}/{SRC}/releases/download/v{VER}/{APK_NAME}"
@@ -223,7 +223,17 @@ def main():
             print(f"订阅源自检 {attempt + 1}/6 跳过：{e}")
         time.sleep(10)
     if not feed_ok:
-        print(f"::error::订阅源仍可能停在旧版本（期望 v{VER}）")
+        print(f"::error::主订阅链接仍可能停在旧版本（期望 v{VER}）")
+    # @main 只作参考：jsdelivr 分支引用有 12h 长缓存，purge 不保证即时回填
+    try:
+        ref_url = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
+        with urllib.request.urlopen(
+            urllib.request.Request(ref_url, headers={"User-Agent": "nianbai-feed"}), timeout=40
+        ) as r:
+            ref_body = r.read().decode("utf-8", "replace")
+        print(f"参考：@main 别名指向本版={('念白 v' + VER) in ref_body}（仅记录，不影响自检）")
+    except Exception as e:  # noqa: BLE001
+        print(f"参考：@main 别名探针跳过 {e}")
     print(f"参考：jsdelivr purge 成功形式={sorted(set(purge_ok))}")
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:

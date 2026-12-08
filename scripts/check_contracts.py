@@ -67,12 +67,15 @@ feed = (root / 'scripts/publish_feed.py').read_text(encoding='utf-8')
 for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 'purge.jsdelivr.net']:
     if a not in feed:
         errs.append('订阅源脚本缺 ' + a)
-# v0.1.9：无别名写法被 jsdelivr 12h 长缓存钉住旧版；固定订阅链接必须是 @main，
-# 且 CI 每版 purge 这个别名并连续自检。旧规则（禁 @main）作废。
-if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' not in feed:
-    errs.append('固定订阅链接没有改用 @main 写法')
-if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"' in feed:
-    errs.append('订阅源退回无别名长缓存写法')
+# v0.1.16：@main 别名被 jsdelivr 边缘缓存钉在 v0.1.15、两轮 purge 只前进一版；
+# 同一时刻无别名 / @latest / @sha / raw 四种全部指向本版。主链接改无别名，
+# @main 降级为「仅记录、不影响自检」的参考探针。
+if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"' not in feed:
+    errs.append('固定订阅链接没切到无别名写法')
+if '仅记录，不影响自检' not in feed:
+    errs.append('@main 没降级为参考探针')
+if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' in feed:
+    errs.append('订阅源又退回被钉住的 @main 写法')
 if 'f"{DIST}@main"' not in feed:
     errs.append('purge 少了 @main 旧路径')
 if '订阅源自检' not in feed:
