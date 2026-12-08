@@ -47,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.Animatable
-import androidx.compose.ui.graphics.TransformOrigin
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.lazy.LazyColumn
@@ -60,11 +59,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
-import kotlin.math.max
 import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.drawBehind
-import kotlin.math.min
+import androidx.compose.animation.core.animate
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import kotlinx.coroutines.Job
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableIntStateOf
@@ -93,28 +96,19 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
  * ① 首页：**两个模块物理分开**——列表外钉住的「顶部模块（进度细条 + 分面）」，
  * 和会整个滚走的「内容模块（实时预览大卡 + 任务行）」。
  *
- * 重读 FluxDown `DownloadsScreen.kt` 后补齐上一版漏掉的四件事（这才是「吸附」的本体）：
- * 1. `snapDelta()` + `snapshotFlow { isScrollInProgress }` → **松手二元吸附**：
- *    停在页头与大卡之间时，过半就滚到完全折叠、否则回顶，绝不停在半折叠糊成一团
- * 2. `pin = stripH * collapse()`：细条出现多少，分面吸顶线就下移多少，
- *    **细条和分面是联动的一组顶部模块**，不是两个各自为政的覆盖层
- * 3. `drawBehind { stuck > 0 → 画不透明底 + 底部发丝线 }`：
- *    吸顶后任务行从实底下面穿过，才有「上下两个模块」的硬边界
- * 4. `tailNeed()`：短列表补白，3 条演示任务也能把大卡滚到完全折叠
+ * v0.1.16 改口径（用户 13:58 真机图）：上半实时预览卡**固定不动**，
+ * 手放在卡片上扒只滚卡片内部的音频方块；只有从下半部往上扒，下半部才向上吸附。
+ * 旧的「整页 LazyColumn + 大卡视差淡出 + 塌缩细条 + pin 吸顶」整套删除——
+ * 卡片既然固定，就不需要它滚走再补一条细条。
  *
- * 大卡用 `graphicsLayer` 视差淡出（参考 0.85 系数，保留 0.15 残影缓慢淡出，与细条弹簧入场交叠才自然）。
- * `SwipeRevealCoordinator.nestedScrollConnection` 让列表一滚动就收起所有已展开行。
+ * 现在的两个模块：
+ * 1. 上半：固定卡片，独立 gridScroll；底部渐隐按剩余滚动量淡出、扒到底完全消失
+ * 2. 下半：分面头 + 独立 LazyColumn，lift 0→1 二元吸附（TbMotion.page 临界阻尼，沿用 v0.1.11）；
+ *    SwipeRevealCoordinator 让列表一滚动就收起已展开行
  *
- * **v0.1.11 修「自然」**：0.1.10 把参考的弹簧机制换成了线性/默认动画——细条 alpha
- * 逐帧线性跟 collapse、snap 用默认 spring、大卡淡出系数被改没、slotY 少基准修正。
- * 这版全部对齐：`TbMotion.page`(420/1.0 临界阻尼) 驱动吸附、`TbMotion.fluid`(380/0.78)
- * + presence 同构驱动细条出入场、大卡 `1f - 0.85f * min(1, s/(0.8h))`、
- * `slotY = offset - origin + topInsetPx`、`pin = topInsetPx + 54dp * collapse`、
- * 吸顶底 8dp 渐入、补白只增不减。
- *
- * 适配（不照搬）：下载器细条是吞吐读数，念白没有下载吞吐 → 正文一行 + 真·纯进度条；
- * 不照搬「下载」大标题与搜索/排序假按钮；右滑＝播放/继续，左滑＝复制文本/删除任务。
- * 四种来源同一套骨架，展开＝全部文本，卡片总高固定。
+ * 横滑两侧共用 revealProgress（按整侧宽度归一化 + 多块错峰），左滑不再「啪」地全显。
+ * 右滑＝播放，左滑＝复制文本 / 删除任务。四种来源同一套骨架，展开＝全部文本，卡片总高固定。
+
  */
 private val CHAPTER_SP = 15.sp
 private val SEG_TEXT_SP = 11.sp
@@ -123,11 +117,7 @@ private const val DEMO_TOTAL = 76
 private const val DEMO_DOING = 10
 private val TILE_GAP = 6.dp
 private val CARD_H = 264.dp
-private val TABS_H = 46.dp
-private val STRIP_H = 48.dp
 
-private const val KEY_HERO = "hero"
-private const val KEY_TABS = "tabs"
 private const val KEY_TAIL = "tail"
 
 /** 演示正文（水浒片段）；真实切块应句读优先、40~50 字为上限，G-3 接引擎时落地。 */
@@ -142,70 +132,14 @@ private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把�
 private data class Facet(val label: String, val count: Int)
 private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))
 
-/** 首页滚动追踪：照参考 ListTracker，全部在 graphicsLayer / draw 阶段读，不触发重组。 */
+/** 首页下半列表的补白计算：任务再少也能铺满视口，只增不减冻结、滚动中布局不跳。 */
 @androidx.compose.runtime.Stable
-private class HomeScrollTracker(
-    private val state: LazyListState,
-    private val topInsetPx: Float = 0f,
-) {
-    var heroHeight = 1f
-        private set
-    private var restTop = Float.NaN
-    private var headerRest = Float.NaN
-
-    private fun atRest() = state.firstVisibleItemIndex == 0 && state.firstVisibleItemScrollOffset == 0
-    private fun find(key: Any) = state.layoutInfo.visibleItemsInfo.firstOrNull { it.key == key }
-
-    fun heroScroll(): Float {
-        val hero = find(KEY_HERO)
-            ?: return if (state.firstVisibleItemIndex >= 1) heroHeight * 3f else 0f
-        heroHeight = hero.size.toFloat().coerceAtLeast(1f)
-        if (atRest()) restTop = hero.offset.toFloat()
-        return if (restTop.isNaN()) 0f else (restTop - hero.offset).coerceAtLeast(0f)
-    }
-
-    fun collapse(): Float {
-        val h = heroHeight
-        return ((heroScroll() - 0.35f * h) / (0.5f * h)).coerceIn(0f, 1f)
-    }
-
-    /**
-     * 粘性分面占位项当前的屏幕 y；已滚过 → 负无穷，尚未出现 → 正无穷。
-     * 参考 ListTracker：`slot.offset - origin + topInsetPx`，origin 是静止时页头项的 offset。
-     * 0.1.10 漏了这一减一加，分面起始 y 与列表占位不对齐，`max(slotY, pin)` 交接处会「咔」一下。
-     */
-    fun slotY(): Float {
-        if (atRest()) find(KEY_HERO)?.let { headerRest = it.offset.toFloat() }
-        val slot = find(KEY_TABS)
-            ?: return if (state.firstVisibleItemIndex >= 2) -1e6f else 1e6f
-        val origin = if (headerRest.isNaN()) 0f else headerRest
-        return slot.offset - origin + topInsetPx
-    }
-
-    /**
-     * 松手吸附：停在页头与大卡之间时，过半 → 滚到完全折叠（顶部模块就位），
-     * 否则回顶。返回需滚动的像素；静止于顶部或已越过大卡 → null。
-     * 上一版就是漏了这个，随手一划停中间态，才「感觉上下是同一个模块」。
-     */
-    fun snapDelta(): Float? {
-        val hero = find(KEY_HERO) ?: return null
-        val s = heroScroll()
-        if (restTop.isNaN()) return null
-        val total = restTop + hero.size
-        if (s <= 1f || s >= total - 1f) return null
-        return if (s >= total / 2f) total - s else -s
-    }
-
-    /** 短列表补白（px）：占位项之后的内容至少铺满视口，任务再少也能把大卡滚到完全折叠。 */
+private class HomeScrollTracker(private val state: LazyListState) {
     fun tailNeed(): Int? {
         val info = state.layoutInfo
-        val slot = find(KEY_TABS) ?: return null
-        val end = find(KEY_TAIL)?.offset
-            ?: info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size }
-            ?: return null
+        val end = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size } ?: return null
         val room = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
-        // 估计只会偏大；HomePage 里只取 max 冻结，补白高度在滚动中单调不缩 → 不跳
-        return (room - (end - slot.offset)).coerceAtLeast(0)
+        return (room - end).coerceAtLeast(0)
     }
 }
 
@@ -218,24 +152,48 @@ fun HomePage(
     val tracker = remember(listState) { HomeScrollTracker(listState) }
     val coordinator = rememberSwipeRevealCoordinator()
     val density = LocalDensity.current
-    val topInsetPx = 0f // HomePage 已在 AppTopBar 之下
-    val inset54Px = with(density) { 54.dp.toPx() }
-    val fadePx = with(density) { 8.dp.toPx() }
-    val minus14Px = with(density) { (-14).dp.toPx() }
+    val snapPx = with(density) { 20.dp.toPx() }
     val bgColor = MaterialTheme.colorScheme.background
-    val stripVisible by remember(tracker) { derivedStateOf { tracker.collapse() > 0.55f } }
-    // 参考 rememberChromePresence：布尔阈值触发，弹簧把 0→1 跑完；退场结束后 composed=false。
-    // 不是逐帧线性跟随 collapse —— 那正是 0.1.10「突兀」的主因。
-    val presence = remember { Animatable(if (stripVisible) 1f else 0f) }
-    var stripComposed by remember { mutableStateOf(stripVisible) }
     var facet by remember { mutableStateOf(0) }
     var tailPx by remember { mutableStateOf(0) }
     val isBook = scope == "电子书"
+    val liftScope = rememberCoroutineScope()
 
-    LaunchedEffect(stripVisible) {
-        if (stripVisible) stripComposed = true
-        presence.animateTo(if (stripVisible) 1f else 0f, TbMotion.fluid)
-        if (!stripVisible) stripComposed = false
+    // v0.1.16：上半卡片**固定**，下半部才「向上吸附」。
+    // lift = 0 原位（卡片下方留 20dp）/ 1 贴紧卡片底边。
+    // 松手用 page 弹簧（临界阻尼、无回弹）二元吸附，绝不停在中间态。
+    val liftState = remember { mutableFloatStateOf(0f) }
+    var liftJob by remember { mutableStateOf<Job?>(null) }
+    fun settleLift(to: Float) {
+        liftJob?.cancel()
+        liftJob = liftScope.launch {
+            val from = liftState.floatValue
+            animate(from, to, animationSpec = TbMotion.page) { v, _ -> liftState.floatValue = v }
+        }
+    }
+    val liftConnection = remember {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                val cur = liftState.floatValue
+                val next = (cur - available.y / (snapPx * 1.4f)).coerceIn(0f, 1f)
+                if (next != cur) {
+                    liftState.floatValue = next
+                    // lift 还在两端之间：这段竖向滚动全部用来推下半部，任务列表不动
+                    return Offset(0f, available.y)
+                }
+                // 到端点：交还给任务列表自己滚
+                return Offset.Zero
+            }
+        }
+    }
+    // 松手 / 惯性结束：二元吸附
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
+            if (!scrolling) {
+                val v = liftState.floatValue
+                if (v > 0f && v < 1f) settleLift(if (v > 0.5f) 1f else 0f)
+            }
+        }
     }
     // 短列表补白：只增不减冻结，滚动中布局不跳
     LaunchedEffect(tracker) {
@@ -243,147 +201,71 @@ fun HomePage(
             if (need != null && need > tailPx) tailPx = need
         }
     }
-    // 松手 / 惯性结束后二元吸附：page 弹簧（临界阻尼无回弹），不是默认 spring
-    LaunchedEffect(tracker) {
-        snapshotFlow { listState.isScrollInProgress }.collect { scrolling ->
-            if (!scrolling) {
-                val delta = tracker.snapDelta()
-                if (delta != null) launch { listState.animateScrollBy(delta, TbMotion.page) }
-            }
-        }
-    }
 
-    Box(Modifier.fillMaxSize()) {
-        // ── 内容模块：整个往上滚走（大卡 + 占位 + 分组 + 任务行 + 补白） ──
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.fillMaxSize()
-                .nestedScroll(coordinator.nestedScrollConnection),
-            // v0.1.14：容器**满宽**，不再给整列加 start/end 16dp。
-            // 参考下载器是「行容器满屏宽、卡片自己在内部 16dp 内缩」：
-            // 滑开时蓝色动作盘从屏幕 x=0 贴边露出，而白卡左缘在 16dp 处；
-            // 0.1.13 把整列缩了 16dp，动作盘和卡片左缘齐平、糊在一起，左右两边都对不齐。
-            contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)
-        ) {
-            item(key = KEY_HERO) {
-                Box(
-                    Modifier.fillMaxWidth()
-                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
-                        .graphicsLayer {
-                            val sc = tracker.heroScroll()
-                            val h = tracker.heroHeight
-                            translationY = 0.18f * sc
-                            val k = 1f - 0.06f * min(1f, sc / h)
-                            scaleX = k
-                            scaleY = k
-                            // 参考系数 0.85：保留 0.15 残影、缓慢淡出，与细条弹簧入场交叠才自然
-                            alpha = (1f - 0.85f * min(1f, sc / (0.8f * h))).coerceIn(0f, 1f)
-                        }
-                ) { RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast) }
-            }
-            // 分面区只留占位；真正的分面 UI 在列表外的顶部模块里
-            item(key = KEY_TABS) { Spacer(Modifier.height(TABS_H)) }
+    Column(Modifier.fillMaxSize()) {
+        // ── 上半模块：实时预览卡完全固定，不进任何滚动容器 ──
+        // 手放在卡片上扒 → 只滚卡片内部的音频方块（gridScroll），
+        // 卡片本身、下半部、整页都不跟着动。旧的「整页 LazyColumn + 大卡视差淡出 +
+        // 塌缩细条 + pin 吸顶」整套删除：卡片既然固定，就不需要它滚走再补一条细条。
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp)
+        ) { RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast) }
 
-            item(key = "group") {
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("3 个任务", fontSize = 12.sp, color = Muted)
-                }
-            }
-
-            items(3, key = { "row-$it" }) { idx ->
-                SwipeReveal(
-                    startActions = listOf(
-                        // 参考左滑块是「打开」两个实字一行；不写「播放 / 继续」折成两行
-                        TbSwipeAction("播放", TbSwipeTone.Accent, showLabel = true) {
-                            onToast("空壳：播放在 G-5 接入")
-                        }
-                    ),
-                    endActions = listOf(
-                        TbSwipeAction("复制文本", TbSwipeTone.Neutral) {
-                            onToast("空壳：复制文本在 G-5 接入")
-                        },
-                        TbSwipeAction("删除任务", TbSwipeTone.Danger) {
-                            onToast("空壳：删除任务在 G-5 接入")
-                        }
-                    ),
-                    coordinator = coordinator,
-                    modifier = Modifier.padding(bottom = 8.dp)
-                ) { TaskDemoRow(scope = scope, isBook = isBook, idx = idx, onToast = onToast) }
-            }
-            item(key = KEY_TAIL) { Spacer(Modifier.height(with(density) { tailPx.toDp() })) }
-        }
-
-        // ── 顶部模块 A：进度细条（列表外，钉在状态栏下） ──
-        // chromeFade 同构：alpha / translateY / scale 全由弹簧 progress 驱动，pivotY=0。
-        // 不照搬下载器的吞吐读数：念白没有下载吞吐，细条用自己真正有的正文 + 合成进度。
-        if (stripComposed) Box(
-            Modifier.align(Alignment.TopCenter)
-                .fillMaxWidth().padding(horizontal = 16.dp).height(STRIP_H)
-                .graphicsLayer {
-                    val raw = presence.value.coerceIn(0f, 1f)
-                    alpha = raw
-                    translationY = minus14Px * (1f - raw)
-                    val k = 0.96f + 0.04f * raw
-                    scaleX = k
-                    scaleY = k
-                    transformOrigin = TransformOrigin(0.5f, 0f)
-                }
-                .clip(CircleShape)
-                .background(MaterialTheme.colorScheme.surface)
-                .border(0.5.dp, Hair, CircleShape)
-                .clickable(enabled = stripVisible) { onToast("空壳：回到顶部在 G-5 接入") }
-        ) {
-            Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        if (isBook) "$DEMO_BOOK_TITLE · 第 3 章" else DEMO_TEXT,
-                        fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(Modifier.width(8.dp))
-                    Text("10 / 76", fontSize = 11.sp, color = BlueHi)
-                }
-                Box(Modifier.fillMaxWidth().height(3.dp)
-                    .clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
-                    Box(Modifier.fillMaxWidth(0.132f).height(3.dp)
-                        .clip(CircleShape).background(Blue))
-                }
-                Spacer(Modifier.height(5.dp))
-            }
-        }
-
-        // ── 顶部模块 B：分面（列表外覆盖层），与细条联动 pin = stripH * collapse ──
-        // 静止时跟在占位项位置（属于内容模块视觉流）；上滑到 pin 后停住，
-        // drawBehind 只在 stuck>0 时画不透明底 + 发丝线，任务行从底下穿过 → 硬边界。
+        // ── 下半模块：分面头 + 独立任务列表；只有这里的上扒手势会让它向上吸附 ──
         Column(
-            Modifier.align(Alignment.TopStart)
-                .fillMaxWidth()
-                .graphicsLayer {
-                    val pin = topInsetPx + inset54Px * tracker.collapse()
-                    translationY = max(tracker.slotY(), pin)
-                }
-                .drawBehind {
-                    val pin = topInsetPx + inset54Px * tracker.collapse()
-                    val stuck = ((pin - tracker.slotY()) / fadePx).coerceIn(0f, 1f)
-                    if (stuck > 0f) {
-                        // 8dp 渐入，只在真正吸顶后显底；不是一上滑就整块变色。
-                        // 底部分隔发丝线由 FacetsRow 常驻画（参考 ScopeTabs 任何状态都有线），
-                        // 这里不再重复画一条，避免两条线叠在一起。
+            Modifier.fillMaxWidth().weight(1f)
+                .offset { IntOffset(0, (-snapPx * liftState.floatValue).roundToInt()) }
+                .nestedScroll(liftConnection)
+                .nestedScroll(coordinator.nestedScrollConnection)
+        ) {
+            // 分面是下半部自己的常驻头；吸顶实底按 lift 渐入，发丝线由 FacetsRow 常驻画
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    .drawBehind {
                         drawRect(
                             color = bgColor,
                             size = androidx.compose.ui.geometry.Size(size.width, size.height),
-                            alpha = 0.88f * stuck
+                            alpha = 0.88f * liftState.floatValue
                         )
                     }
+            ) { FacetsRow(facet = facet, onFacet = { facet = it }) }
+
+            // 容器满宽：白卡自己 16dp 内缩，滑开时动作盘从屏幕 x=0 贴边露出
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)
+            ) {
+                item(key = "group") {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { Text("3 个任务", fontSize = 12.sp, color = Muted) }
                 }
-                .padding(horizontal = 16.dp)
-        ) {
-            FacetsRow(facet = facet, onFacet = { facet = it })
+
+                items(3, key = { "row-$it" }) { idx ->
+                    SwipeReveal(
+                        startActions = listOf(
+                            TbSwipeAction("播放", TbSwipeTone.Accent, showLabel = true) {
+                                onToast("空壳：播放在 G-5 接入")
+                            }
+                        ),
+                        endActions = listOf(
+                            TbSwipeAction("复制文本", TbSwipeTone.Neutral) {
+                                onToast("空壳：复制文本在 G-5 接入")
+                            },
+                            TbSwipeAction("删除任务", TbSwipeTone.Danger) {
+                                onToast("空壳：删除任务在 G-5 接入")
+                            }
+                        ),
+                        coordinator = coordinator,
+                        modifier = Modifier.padding(bottom = 8.dp)
+                    ) { TaskDemoRow(scope = scope, isBook = isBook, idx = idx, onToast = onToast) }
+                }
+                item(key = KEY_TAIL) { Spacer(Modifier.height(with(density) { tailPx.toDp() })) }
+            }
         }
     }
 }
@@ -552,6 +434,8 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
     val textScroll = rememberScrollState()
     val gridScroll = rememberScrollState()
     val subRight = "$DEMO_DOING / $DEMO_TOTAL 段"
+    // v0.1.16：底部渐隐按「还剩多少没滚」渐淡，扒到底完全消失，最后排不再被盖住
+    val gridFadePx = with(LocalDensity.current) { 22.dp.toPx() }
 
     Box(
         Modifier.fillMaxWidth().height(CARD_H)
@@ -649,6 +533,11 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
                     }
                 }
                 Box(Modifier.fillMaxWidth().height(22.dp).align(Alignment.BottomCenter)
+                    .graphicsLayer {
+                        // 只剩不到一屏渐隐高度时逐像素淡出；滚到底 remain=0 → alpha=0，阴影彻底消失
+                        val remain = (gridScroll.maxValue - gridScroll.value).coerceAtLeast(0)
+                        alpha = (remain.toFloat() / gridFadePx).coerceIn(0f, 1f)
+                    }
                     .background(Brush.verticalGradient(
                         listOf(Color.Transparent, MaterialTheme.colorScheme.surface))))
                 Box(Modifier.width(3.dp).fillMaxHeight().align(Alignment.CenterEnd)

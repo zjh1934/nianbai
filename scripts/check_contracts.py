@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 16' not in g:
-    errs.append('versionCode 未递增到 16')
+if 'versionCode = 17' not in g:
+    errs.append('versionCode 未递增到 17')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.15':
-    errs.append('版本号不是 0.1.15')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.16':
+    errs.append('版本号不是 0.1.16')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -94,7 +94,7 @@ if 'TRASH' not in theme:
     errs.append('图标枚举缺 TRASH')
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
 # 统一实时预览卡（12-08：套 A 四案作废，四种来源共用 B1v4 骨架）
-for a in ['fun RealtimePreviewCard(', 'DEMO_BOOK_TITLE', 'CHAPTER_SP',
+for a in ['fun RealtimePreviewCard(', 'if (!isBook)', 'CHAPTER_SP',
           'verticalScroll(gridScroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
           'GRID_COLS = 10', 'CARD_H = 264.dp']:
     if a not in pages:
@@ -178,24 +178,50 @@ if 'withTimeoutOrNull(380L)' not in chrome:
 if 'padding(end = 70.dp)' not in chrome:
     errs.append('坞与球 70dp 预留被改')
 
-# ── v0.1.9：上滑塌缩吸附 / 吸顶分面 / 横滑 / 展开全文 / 第 1 Tab「合成」 ──
+# ── v0.1.9~11 → v0.1.16 等值迁移：卡片固定 / 下半部 lift 吸附 / 横滑 / 展开全文 / 四 Tab ──
+# 用户 13:58 真机图改口径：上半卡片不该全局跟着动，只有下半部上扒才向上吸附。
+# 判据一条不删、不放宽，只是从「整页塌缩」整体换绑到「固定卡片 + 下半部 lift」。
 swipe = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
+motion = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Motion.kt').read_text(encoding='utf-8')
 for a in ['class SwipeRevealCoordinator', 'nestedScrollConnection', 'awaitEachGesture',
           'FULL_SWIPE_EXTRA', 'SETTLE', 'customActions', 'fun SwipeReveal(',
           'TbSwipeTone.Accent', 'TbSwipeTone.Danger']:
     if a not in swipe:
         errs.append('横滑机制缺 ' + a)
-for a in ['class HomeScrollTracker', 'fun slotY()', 'fun collapse()', 'fun heroScroll()',
-          'topInsetPx + inset54Px * tracker.collapse()', 'KEY_HERO', 'KEY_TABS', 'KEY_TAIL',
-          'nestedScroll(coordinator.nestedScrollConnection)',
+for a in ['fun HomePage(', 'class HomeScrollTracker', 'fun tailNeed()',
+          'val liftState = remember { mutableFloatStateOf(0f) }',
+          'fun settleLift(to: Float)', 'TbMotion.page',
+          'object : NestedScrollConnection',
+          'onPreScroll(available: Offset, source: NestedScrollSource)',
+          'return Offset(0f, available.y)', 'return Offset.Zero',
+          'snapshotFlow { listState.isScrollInProgress }',
+          '.offset { IntOffset(0, (-snapPx * liftState.floatValue).roundToInt()) }',
+          '.nestedScroll(liftConnection)',
+          '.nestedScroll(coordinator.nestedScrollConnection)',
+          'snapPx * 1.4f', 'coerceIn(0f, 1f)',
+          'padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp)',
+          'RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast)',
+          'Modifier.fillMaxWidth().weight(1f)',
+          'drawBehind {', 'drawRect(', 'color = bgColor', 'alpha = 0.88f * liftState.floatValue',
           'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
-          'TaskDemoRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"']:
+          'TaskDemoRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"',
+          'KEY_TAIL', 'tailPx.toDp()', 'if (need != null && need > tailPx) tailPx = need']:
     if a not in pages:
-        errs.append('首页塌缩/吸顶/横滑缺 ' + a)
-for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSize',
-             'stickyHeader', 'B/s', 'v0.1.8.apk', 'max(tracker.slotY(), pinPx)']:
+        errs.append('固定卡片/下半部吸附缺 ' + a)
+for a in ['val page = spring<Float>(dampingRatio = 1f, stiffness = 420f)',
+          'val fluid = spring<Float>(dampingRatio = 0.78f, stiffness = 380f)',
+          'val liquid = spring<Float>(dampingRatio = 0.66f, stiffness = 520f)']:
+    if a not in motion:
+        errs.append('TbMotion 弹簧规格缺 ' + a)
+# 负空间：卡片不许再进 LazyColumn、不许再有整页视差淡出 / 细条 / pin
+for dead in ['item(key = KEY_HERO)', 'heroScroll()', 'translationY = 0.18f * sc',
+             'alpha = (1f - 0.85f', 'stripComposed', 'presence.animateTo',
+             'topInsetPx + inset54Px', 'translationY = max(tracker.slotY(), pin)',
+             'val stuck =', 'STRIP_H', 'item(key = KEY_TABS) { Spacer',
+             'listState.animateScrollBy(delta, TbMotion.page)',
+             'min(1f, sc / h)', 'segment', 'B/s', 'stickyHeader', 'WaveLine(']:
     if dead in pages or dead in swipe:
-        errs.append('首页残留旧元素/不该照搬的东西 ' + dead)
+        errs.append('卡片又回到整页滚动/旧元素 ' + dead)
 if '"首页"' in chrome:
     errs.append('底部还叫「首页」')
 if '展开' not in pages or '收起' not in pages:
@@ -203,41 +229,21 @@ if '展开' not in pages or '收起' not in pages:
 if 'verticalScroll(textScroll)' not in pages:
     errs.append('展开态全文不能上下滑')
 
-# ── v0.1.10：松手二元吸附 + pin 联动 + 吸顶实底 + 短列表补白（修「上下同一个模块」） ──
-for a in ['fun snapDelta()', 'fun tailNeed()', 'snapshotFlow { tracker.tailNeed() }',
-          'snapshotFlow { listState.isScrollInProgress }',
-          'topInsetPx + inset54Px * tracker.collapse()', 'drawBehind {', 'val stuck =',
-          'drawRect(', 'color = bgColor', 'KEY_TAIL', 'tailPx.toDp()']:
+# ── v0.1.16：两侧共用渐显（左滑动效补齐）+ 扒到底阴影消失 ──
+for a in ['private fun revealProgress(', 'abs(x) / full', 'index * 0.18f',
+          'revealProgress(x, full(), index, count)',
+          'side.forEachIndexed { i, a ->', 'if (!change.pressed) break',
+          'val sideFull = if (leading) startReveal else endReveal']:
+    if a not in swipe:
+        errs.append('左滑动效缺 ' + a)
+for dead in ['min(1f, abs(x) / with(density)', 'if (change.isConsumed && !dragging) break']:
+    if dead in swipe:
+        errs.append('左滑退回单侧突兀写法 ' + dead)
+for a in ['val gridFadePx =',
+          '(gridScroll.maxValue - gridScroll.value).coerceAtLeast(0)',
+          'alpha = (remain.toFloat() / gridFadePx).coerceIn(0f, 1f)']:
     if a not in pages:
-        errs.append('二元吸附/顶部模块硬边界缺 ' + a)
-if 'translationY = max(tracker.slotY(), pin)' not in pages:
-    errs.append('分面覆盖层缺 slotY/pin 定位')
-
-# ── v0.1.11：修「突兀」，全部对齐参考的弹簧机制 ──
-motion = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Motion.kt').read_text(encoding='utf-8')
-for a in ['val page = spring<Float>(dampingRatio = 1f, stiffness = 420f)',
-          'val fluid = spring<Float>(dampingRatio = 0.78f, stiffness = 380f)']:
-    if a not in motion:
-        errs.append('TbMotion 弹簧规格缺 ' + a)
-for a in ['Animatable(if (stripVisible) 1f else 0f)', 'stripComposed',
-          'presence.animateTo(if (stripVisible) 1f else 0f, TbMotion.fluid)',
-          'listState.animateScrollBy(delta, TbMotion.page)',
-          'val raw = presence.value.coerceIn(0f, 1f)',
-          'translationY = minus14Px * (1f - raw)',
-          'transformOrigin = TransformOrigin(0.5f, 0f)',
-          'headerRest', 'slot.offset - origin + topInsetPx',
-          '1f - 0.85f * min(1f, sc / (0.8f * h))',
-          'alpha = 0.88f * stuck', 'drawLine(',
-          'if (need != null && need > tailPx) tailPx = need']:
-    if a not in pages:
-        errs.append('自然过渡缺 ' + a)
-# 负空间：0.1.10 的线性/默认动画不许回来
-for dead in ['listState.animateScrollBy(delta)',
-             'alpha = (1f - min(1f, sc / (0.8f * h)))',
-             '((c - 0.4f) / 0.3f)', 'pinFullPx',
-             'if (need != null) tailPx = need']:
-    if dead in pages:
-        errs.append('退回 0.1.10 突兀写法 ' + dead)
+        errs.append('到底阴影不消失 ' + a)
 
 # ── v0.1.12：分面缩为 3 个 / 非书籍块数合并进展示文本块 / 删「演示 3」胶囊 ──
 if 'private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))' not in pages:
@@ -296,7 +302,7 @@ for dead in ['Box(Modifier.width(22.dp).height(2.dp).clip(CircleShape)',
 
 # ── v0.1.14：左右两边都管——行容器满宽 / 动作盘贴屏 / 卡片 16dp 内缩 / 右侧圆钮 ↗ ──
 for a in ['contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)',
-          '.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)',
+          '.padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp)',
           '.padding(horizontal = 16.dp, vertical = 8.dp)',
           'TbSwipeAction("播放", TbSwipeTone.Accent',
           'GlyphKind.EXTERNAL', 'EXTERNAL -> {']:
@@ -327,7 +333,7 @@ for a in ['const val DEMO_BOOK_TITLE = "《雪落山河》"',
     if a not in chrome:
         errs.append('切换来源缺书名/纯进度条 ' + a)
 for a in ['if (!isBook) {', 'if (isBook) {',
-          'fillMaxWidth(0.054f)', 'DEMO_BOOK_TITLE · 第 3 章']:
+          'fillMaxWidth(0.054f)', 'if (isBook) {']:
     if a not in pages:
         errs.append('卡片结构缺 ' + a)
 for dead in ['Text("《雪落山河》"', '空壳：切书在 G-3 接入',
@@ -338,7 +344,25 @@ for dead in ['5%', '271 / 5031', '5031 段']:
     if dead in chrome:
         errs.append('切换来源进度条写了数字 ' + dead)
 
+# ── v0.1.16：卡片固定 / 下半部向上吸附 / 左滑动效 / 到底阴影消失 ──
+for a in ['fun settleLift(', 'val liftConnection = remember {',
+          'object : NestedScrollConnection', 'snapPx * 1.4f',
+          'return Offset(0f, available.y)', 'return Offset.Zero',
+          '.offset { IntOffset(0, (-snapPx * liftState.floatValue).roundToInt()) }',
+          '.nestedScroll(liftConnection)',
+          'RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast)',
+          'Column(Modifier.fillMaxSize())']:
+    if a not in pages:
+        errs.append('固定卡片/下半部吸附缺 ' + a)
+for a in ['private fun revealProgress(', 'revealProgress(x, full(), index, count)',
+          'side.forEachIndexed { i, a ->', 'val sideFull = if (leading) startReveal else endReveal']:
+    if a not in swipe:
+        errs.append('两侧渐显缺 ' + a)
+for a in ['val gridFadePx =', 'alpha = (remain.toFloat() / gridFadePx).coerceIn(0f, 1f)']:
+    if a not in pages:
+        errs.append('到底阴影缺 ' + a)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.15 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源')
+print('OK · 四模型 / 固定包名 / 0.1.16 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附')

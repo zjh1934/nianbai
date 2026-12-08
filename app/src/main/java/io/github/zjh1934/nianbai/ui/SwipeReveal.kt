@@ -63,7 +63,6 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
@@ -123,6 +122,19 @@ private val FULL_SWIPE_EXTRA = 70.dp
 
 private fun actionWidth(showLabel: Boolean) = if (showLabel) ACTION_LABEL_W else ACTION_W
 
+/**
+ * v0.1.16：两侧共用的渐显函数。
+ * 0.1.13 用 `|x| / 单块宽` 算 rv，右滑只有一块（68dp）所以渐进明显；
+ * 左滑有两块、每块 56dp，手指刚过 56dp 两块就都满显，看着像「动效没做进去」。
+ * 现在按**该侧总露出宽度**归一化，多块再依次错峰长出，左右完全对称。
+ */
+private fun revealProgress(x: Float, full: Float, index: Int, count: Int): Float {
+    if (full <= 0f) return 0f
+    val p = (abs(x) / full).coerceIn(0f, 1f)
+    val stagger = if (count > 1) index * 0.18f else 0f
+    return ((p - stagger) / (1f - stagger)).coerceIn(0f, 1f)
+}
+
 /** 逐项取整到像素，避免分数密度下先累加 dp 再取整导致按钮欠露。 */
 private fun Density.revealWidth(actions: List<TbSwipeAction>): Float =
     if (actions.isEmpty()) 0f
@@ -142,7 +154,10 @@ private class SwipeActionRevealShape(private val offset: Float) : Shape {
 private fun ActionTile(
     action: TbSwipeAction,
     leading: Boolean,
+    index: Int,
+    count: Int,
     offset: () -> Float,
+    full: () -> Float,
     onAction: () -> Unit,
 ) {
     val (bg, fg) = when (action.tone) {
@@ -150,16 +165,14 @@ private fun ActionTile(
         TbSwipeTone.Neutral -> Color(0xFFF1F3F6) to Muted
         TbSwipeTone.Danger -> Color(0xFFFDE8E8) to Color(0xFFD64545)
     }
-    val density = LocalDensity.current
     Column(
         Modifier.width(actionWidth(action.showLabel))
             .fillMaxHeight()
             .graphicsLayer {
                 val x = offset()
                 val visible = if (leading) x > 0f else x < 0f
-                val rv = if (visible) {
-                    min(1f, abs(x) / with(density) { actionWidth(action.showLabel).toPx() })
-                } else 0f
+                // 两侧共用同一套 revealProgress：左滑两块也跟着手指依次长出
+                val rv = if (visible) revealProgress(x, full(), index, count) else 0f
                 alpha = rv
                 val s = 0.6f + 0.4f * rv
                 scaleX = s
@@ -243,7 +256,8 @@ fun SwipeReveal(
             var dragging = false
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                if (change.isConsumed && !dragging) break
+                // v0.1.16：父级 LazyColumn 消费掉的 move 不再直接放弃手势，
+                // 仍累积 dx/dy 交给 slop 判定谁赢——左滑常被竖向滚动抢走就是这个 break 造成的。
                 if (!change.pressed) break
                 val d = change.positionChange()
                 dx += d.x
@@ -327,13 +341,17 @@ fun SwipeReveal(
                                    else AbsoluteAlignment.CenterRight,
             ) {
                 val side = if (leading) startActions else endActions
+                val sideFull = if (leading) startReveal else endReveal
                 Row(
                     Modifier.fillMaxHeight()
                         .padding(horizontal = ACTION_PAD), // 上下不留白：参考蓝块整行高贴边
                     horizontalArrangement = Arrangement.spacedBy(ACTION_GAP),
                 ) {
-                    side.forEach { a ->
-                        ActionTile(a, leading, { offset.floatValue }) {
+                    side.forEachIndexed { i, a ->
+                        ActionTile(
+                            a, leading, i, side.size,
+                            { offset.floatValue }, { sideFull }
+                        ) {
                             coordinator.release(token)
                             settleTo(0f)
                             a.onClick()
