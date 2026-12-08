@@ -3,6 +3,7 @@ package io.github.zjh1934.nianbai.ui
 import io.github.zjh1934.nianbai.core.derive.NbDerive
 import io.github.zjh1934.nianbai.core.derive.BookEntry
 import io.github.zjh1934.nianbai.core.derive.NbTask
+import io.github.zjh1934.nianbai.core.tts.VoiceModes
 import io.github.zjh1934.nianbai.core.audio.PlaybackUi
 import androidx.compose.material3.Slider
 
@@ -121,9 +122,10 @@ class OrbState {
 fun rememberOrbState(): OrbState = remember { OrbState() }
 
 /**
- * 顶部条：左上角是**下载器同款主机胶囊**（在线圆点 + 名称 + ⌄，30dp 玻璃胶囊），
- * 点一下弹**底部 Sheet「切换来源」**，不是锚定下拉菜单（下载器 `FluxHostPill` → `HostSwitchSheet` 口径）。
- * 不写「下载」那种多余大标题。右上角只有「停止 ⇄ 继续」键；
+ * 顶部条：左上角是**下载器同款主机胶囊**（在线圆点 + 名称 + ⌄，30dp 玻璃胶囊）。
+ * 常规页点一下弹「切换来源」；**调音台页**同一个胶囊改成「音色模式」，弹三模式 Sheet
+ * （用户 0.7.5：调音台那三个字的标题收进左上角，用这里切三种调音方式）。
+ * 不写「下载」那种多余大标题。常规页右上角是「停止 ⇄ 继续」，调音台页换成「保存」。
  * 播放器只在第 3 个 Tab，顶栏没有播放器入口，也没有全屏播放器覆盖层。
  */
 @Composable
@@ -134,6 +136,9 @@ fun AppTopBar(
     stopped: Boolean,
     onToggleStop: () -> Unit,
     modifier: Modifier = Modifier,
+    modeLabel: String? = null,
+    saveMode: Boolean = false,
+    onSave: () -> Unit = {},
 ) {
     Row(
         modifier.fillMaxWidth().height(56.dp).padding(horizontal = 16.dp),
@@ -152,26 +157,28 @@ fun AppTopBar(
             // 在线圆点：7dp，照 FluxHostPill 的 presence dot
             Box(Modifier.size(7.dp).clip(CircleShape).background(Good))
             // 电子书来源直接显示书名：书名归「切换来源」管，胶囊就是它的入口
-            Text(if (scope == "电子书") (bookTitle.ifBlank { "还没有导入的书" }) else scope,
+            // 调音台页：同一个胶囊承载三种音色模式，页面里不再写第二个标题
+            Text(modeLabel ?: if (scope == "电子书") (bookTitle.ifBlank { "还没有导入的书" }) else scope,
                 fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
         }
         Spacer(Modifier.weight(1f))
-        // 常驻停止 / 继续：一个状态切换键，与来源胶囊同一行并排。
+        // 常规页：停止 / 继续；调音台页：保存当前调音台草稿（用户 0.7.5）。
         Box(
             Modifier.height(30.dp)
                 .clip(CircleShape)
                 .background(MaterialTheme.colorScheme.surface)
                 .border(1.dp, Blue, CircleShape)
-                .clickable { onToggleStop() }
+                .clickable { if (saveMode) onSave() else onToggleStop() }
                 .padding(horizontal = 12.dp),
             contentAlignment = Alignment.Center
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Glyph(if (stopped) GlyphKind.PLAY else GlyphKind.PAUSE, BlueHi, 14.dp)
+                Glyph(if (saveMode) GlyphKind.CHECK else if (stopped) GlyphKind.PLAY else GlyphKind.PAUSE,
+                    BlueHi, 14.dp)
                 Spacer(Modifier.width(6.dp))
-                Text(if (stopped) "继续" else "停止", fontSize = 13.sp,
+                Text(if (saveMode) "保存" else if (stopped) "继续" else "停止", fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold, color = BlueHi)
             }
         }
@@ -351,6 +358,80 @@ fun ScopeSwitchSheet(
 }
 
 private fun isBookScopeSelected(scope: String) = scope == "电子书"
+
+/**
+ * 0.7.5 · 调音台左上角胶囊弹出的三模式 Sheet。
+ * 只列模式名与勾，不写说明句（用户：这一页多余的字不少）。
+ * 点一行即切模式并即时写入真值，页面主体立刻换成那一套调音方式。
+ */
+@Composable
+fun VoiceModeSwitchSheet(
+    open: Boolean,
+    mode: String,
+    onMode: (String) -> Unit,
+    onClose: () -> Unit,
+) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(
+            visible = open,
+            enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()
+        ) {
+            Box(Modifier.fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.28f))
+                .clickable { onClose() })
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = slideInVertically { it },
+            exit = slideOutVertically { it },
+            modifier = Modifier.align(Alignment.BottomCenter)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .navigationBarsPadding().imePadding()
+                    .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 20.dp)
+                    .padding(top = 10.dp, bottom = 18.dp)
+            ) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Hair)
+                    .align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("音色模式", fontSize = 21.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(34.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(0.5.dp, Hair, CircleShape)
+                        .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                        Text("×", fontSize = 20.sp, color = Muted)
+                    }
+                }
+                Spacer(Modifier.height(16.dp))
+                Column(Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.background)
+                    .border(0.5.dp, Hair, RoundedCornerShape(18.dp))) {
+                    VoiceModes.ALL.forEachIndexed { i, m ->
+                        if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+                        val on = m.id == mode
+                        Row(Modifier.fillMaxWidth().height(58.dp)
+                            .background(nbSelectionBg(on))
+                            .clickable { onMode(m.id); onClose() }
+                            .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            Text(m.label, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier.weight(1f), maxLines = 1)
+                            if (on) Glyph(GlyphKind.CHECK, BlueHi, 20.dp)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
 
 /** 底部常驻坞（4 项）与右下角新建球：两者是**兄弟**，坞右侧预留 70dp。 */
 @Composable

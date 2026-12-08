@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 28' not in g:
-    errs.append('versionCode 未递增到 28')
+if 'versionCode = 29' not in g:
+    errs.append('versionCode 未递增到 29')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.4':
-    errs.append('版本号不是 0.7.4')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.5':
+    errs.append('版本号不是 0.7.5')
 
 # ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
 # 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
@@ -804,8 +804,26 @@ for dead in ['留空就用中性声', '只影响接下来做谁', '一章所有�
              '导出全部成品（同名同大小跳过）', '24h 保留',
              '悬浮球需要「显示在其他应用上层」权限', '请选一段未压缩 WAV']:
     if dead in pages + main: errs.append('0.7.4 教程废话回潮 ' + dead)
+# ── 0.7.5：调音台收进左上角 / 右上角保存 / 三种模式各有主体 / 废话清零 ──
+for a in ['modeLabel: String? = null', 'saveMode: Boolean = false', 'onSave: () -> Unit = {}',
+          'fun VoiceModeSwitchSheet(', 'VoiceModes.ALL.forEachIndexed']:
+    if a not in chrome: errs.append('顶栏/三模式 Sheet 缺 ' + a)
+for a in ['data class MixerDraft(', 'draft.mode == "custom_voice"',
+          'draft.mode == "voice_design"', 'draft.mode == "base"',
+          'onImportRef()', 'if (draft.mode != "base")']:
+    if a not in pages: errs.append('调音台三模式缺 ' + a)
+for a in ['var mixerDraft by remember', 'fun applyMixer()', 'fun saveMixer()',
+          'modeLabel = if (tab == 1)', 'saveMode = tab == 1', 'onSave = { saveMixer() }',
+          'overlay == "voicemode"', 'onPreview = { applyMixer(); previewOnce() }']:
+    if a not in main: errs.append('MainActivity 没接 0.7.5 ' + a)
+for dead in ['Text("调音台"', 'Text("音色模式"', '保存调音台',
+             '描述预设（点一条', '预设音色（九种）', '采样链（9 项）',
+             '附加语气（不冲淡', '拟声表达（哭', '站点噪声整行过滤（',
+             '上游 qwentts.cpp · ${VoiceModes.label', '用一段文字描述想要的嗓音"',
+             '全不指定 · 用描述预设', '收起编辑', '保存这 9 项', '清空 12 维']:
+    if dead in pages: errs.append('调音台废话/旧标题回潮 ' + dead)
 
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.4 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.5 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

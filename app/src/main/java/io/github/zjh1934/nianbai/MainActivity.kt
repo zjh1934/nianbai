@@ -81,6 +81,9 @@ import io.github.zjh1934.nianbai.ui.OrbFanLayer
 import io.github.zjh1934.nianbai.ui.PlayerPage
 import io.github.zjh1934.nianbai.ui.ReadPage
 import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
+import io.github.zjh1934.nianbai.ui.VoiceModeSwitchSheet
+import io.github.zjh1934.nianbai.ui.MixerDraft
+import io.github.zjh1934.nianbai.core.tts.VoiceModes
 import io.github.zjh1934.nianbai.ui.SimpleOverlay
 import io.github.zjh1934.nianbai.ui.rememberOrbState
 import kotlinx.coroutines.Dispatchers
@@ -146,9 +149,29 @@ private fun AppShell() {
     var keepAliveOpen by remember { mutableStateOf(false) }
     // 导入 GGUF 后强制刷新调音台 / 更多页的权重齐备状态
     var modelTick by remember { mutableStateOf(0) }
+    // 0.7.5 · 调音台草稿提到这里，右上角「保存」与页面共用同一份，不各存一份。
+    var mixerDraft by remember {
+        mutableStateOf(MixerDraft(
+            mode = state.voiceMode, lang = state.params.lang,
+            desc = state.extraInstruct, speaker = state.speaker, preset = state.presetId,
+        ))
+    }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
+    /** 把草稿一次性写进唯一真值：右上角「保存」与「试听一句」都先走这里。 */
+    fun applyMixer() {
+        repo.setVoiceMode(mixerDraft.mode)
+        repo.setSpeaker(mixerDraft.speaker)
+        repo.setPreset(mixerDraft.preset)
+        repo.setExtraInstruct(mixerDraft.desc)
+        repo.setParams(state.params.copy(lang = mixerDraft.lang))
+    }
+    fun saveMixer() {
+        applyMixer()
+        EventLog.i(ctx, EventLog.Tag.UI, "MIXER_SAVE", "mode=${mixerDraft.mode}")
+        toast("已保存")
+    }
 
     val scopes = listOf("输入朗读", "电子书", "远端请求", "局域网请求")
     val scope = if (state.scope in scopes) state.scope else scopes.first()
@@ -480,7 +503,9 @@ private fun AppShell() {
                     AppTopBar(
                         scope = scope,
                         bookTitle = state.activeBook,
-                        onScopeClick = { showOverlay("scope") },
+                        onScopeClick = {
+                            if (tab == 1) showOverlay("voicemode") else showOverlay("scope")
+                        },
                         stopped = state.stopped,
                         onToggleStop = {
                             val next = !state.stopped
@@ -488,7 +513,11 @@ private fun AppShell() {
                             if (next) runner.cancelCurrent()
                             EventLog.i(ctx, EventLog.Tag.UI, "STOP_TOGGLE_CLICK", "stopped=$next")
                             toast(if (next) "已停止 · 当前块收尾后停" else "继续 · 队列接着合成")
-                        }
+                        },
+                        // 0.7.5 · 调音台页：左上胶囊变音色模式，右上变保存
+                        modeLabel = if (tab == 1) VoiceModes.label(mixerDraft.mode) else null,
+                        saveMode = tab == 1,
+                        onSave = { saveMixer() }
                     )
                     Box(Modifier.weight(1f).fillMaxSize()) {
                         when (tab) {
@@ -506,7 +535,15 @@ private fun AppShell() {
                                 onBatchRetry = { ids -> repo.retryTasks(ids); toast("已重做 ${ids.size} 个任务的失败块") },
                                 onPickChapters = { showOverlay("pickchapters") },
                             )
-                            1 -> MixerPage(repo = repo, onToast = { toast(it) }, onPreview = { previewOnce() }, modelTick = modelTick)
+                            1 -> MixerPage(
+                                repo = repo,
+                                draft = mixerDraft,
+                                onDraft = { mixerDraft = it },
+                                onToast = { toast(it) },
+                                onPreview = { applyMixer(); previewOnce() },
+                                onImportRef = { pickVoiceRef.launch(arrayOf("*/*")) },
+                                modelTick = modelTick,
+                            )
                             2 -> playerContent()
                             else -> MorePage(
                                 repo = repo,
@@ -578,6 +615,16 @@ private fun AppShell() {
                 modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 84.dp)
             )
             OrbFanLayer(orb, Modifier.fillMaxSize())
+            // 0.7.5 · 调音台左上胶囊：三种音色模式，切了立刻生效（引擎按模式挑 talker）。
+            VoiceModeSwitchSheet(
+                open = overlay == "voicemode", mode = mixerDraft.mode,
+                onMode = {
+                    mixerDraft = mixerDraft.copy(mode = it)
+                    repo.setVoiceMode(it)
+                    EventLog.i(ctx, EventLog.Tag.UI, "VOICE_MODE_SWITCH", "mode=$it")
+                },
+                onClose = { overlay = "" }
+            )
             ScopeSwitchSheet(
                 open = overlay == "scope", scope = scope, scopes = scopes,
                 onScope = { repo.setScope(it) }, onClose = { overlay = "" },

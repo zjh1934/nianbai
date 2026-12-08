@@ -665,17 +665,32 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int
     }
 }
 
-/** ② 调音台：音色三模式 / 九个预设音色 / 描述预设 / 九项采样参数 / 朗读语义，全部真接。 */
+/** 0.7.5 · 调音台草稿提到 MainActivity：右上角「保存」与页面共用同一份，不各存一份。 */
+data class MixerDraft(
+    val mode: String,
+    val lang: String,
+    val desc: String,
+    val speaker: String,
+    val preset: String,
+)
+
+/**
+ * ② 调音台：三种音色模式各有自己的调音主体（描述预设 / 九种预设音色 / 参考音频），
+ * 模式切换归左上角胶囊，保存键在右上角（0.7.5）。页面无大标题、无教程句。
+ */
 @Composable
-fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Unit = {}, modelTick: Int = 0) {
+fun MixerPage(
+    repo: NbRepository,
+    draft: MixerDraft,
+    onDraft: (MixerDraft) -> Unit,
+    onToast: (String) -> Unit,
+    onPreview: () -> Unit = {},
+    onImportRef: () -> Unit = {},
+    modelTick: Int = 0,
+) {
     val state by repo.state.collectAsState()
     val p = state.params
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    var desc by remember { mutableStateOf(state.extraInstruct) }
-    var lang by remember { mutableStateOf(p.lang) }
-    var mode by remember { mutableStateOf(state.voiceMode) }
-    var speaker by remember { mutableStateOf(state.speaker) }
-    var preset by remember { mutableStateOf(state.presetId) }
     var editing by remember { mutableStateOf(false) }
     val drafts = remember { mutableStateListOf<String>().apply { repeat(ParamCatalog.ALL.size) { add("") } } }
     LaunchedEffect(editing, p) {
@@ -683,37 +698,13 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
         .padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
-        Spacer(Modifier.height(12.dp))
-        Text("调音台", fontSize = 17.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(4.dp))
-        val ms = remember(mode, modelTick) { ModelStore.status(ctx, mode) }
+        val ms = remember(draft.mode, modelTick) { ModelStore.status(ctx, draft.mode) }
         val engineLine = when {
             !NativeTts.available -> "本地引擎未就绪"
             !ms.ready -> "缺 ${ms.missing.size} 份权重"
             else -> "权重齐全"
         }
-        Text("上游 qwentts.cpp · ${VoiceModes.label(mode)} · $engineLine",
-            fontSize = 12.sp, color = Muted)
-        Spacer(Modifier.height(12.dp))
-        SoftCard(Modifier.fillMaxWidth()) {
-            Text("音色模式", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(8.dp))
-            VoiceModes.ALL.forEachIndexed { i, m ->
-                if (i > 0) Spacer(Modifier.height(6.dp))
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                    .background(if (mode == m.id) BlueLo else MaterialTheme.colorScheme.background)
-                    .clickable { mode = m.id }.padding(horizontal = 12.dp, vertical = 9.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(m.label, fontSize = 13.sp, color = if (mode == m.id) BlueHi else MaterialTheme.colorScheme.onSurface)
-                        Text(m.hint, fontSize = 12.sp, color = Muted)
-                    }
-                    if (mode == m.id) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
-                }
-            }
-        }
+        Text(engineLine, fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
             Text("语言", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -723,29 +714,30 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                 listOf("Chinese", "English", "auto").forEachIndexed { i, label ->
                     if (i > 0) Spacer(Modifier.width(8.dp))
                     Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                        .background(if (lang == label) BlueLo else MaterialTheme.colorScheme.background)
-                        .clickable { lang = label }.padding(vertical = 12.dp),
+                        .background(if (draft.lang == label) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { onDraft(draft.copy(lang = label)) }.padding(vertical = 12.dp),
                         contentAlignment = Alignment.Center) {
-                        Text(label, fontSize = 12.sp, color = if (lang == label) BlueHi else Muted)
+                        Text(label, fontSize = 12.sp, color = if (draft.lang == label) BlueHi else Muted)
                     }
                 }
             }
         }
-        if (mode == "custom_voice") {
+        // ② 预设音色模式：九种音色 + 一句念法，是这一模式独有的调音主体。
+        if (draft.mode == "custom_voice") {
             Spacer(Modifier.height(12.dp))
             SoftCard(Modifier.fillMaxWidth()) {
-                Text("预设音色（九种）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text("预设音色", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 Speakers.ALL.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { sp ->
                             Box(Modifier.weight(1f).padding(3.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (speaker == sp.id) BlueLo else MaterialTheme.colorScheme.background)
-                                .clickable { speaker = sp.id }.padding(vertical = 10.dp),
+                                .background(if (draft.speaker == sp.id) BlueLo else MaterialTheme.colorScheme.background)
+                                .clickable { onDraft(draft.copy(speaker = sp.id)) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center) {
                                 Text(sp.cn, fontSize = 12.sp,
-                                    color = if (speaker == sp.id) BlueHi else Muted, maxLines = 1)
+                                    color = if (draft.speaker == sp.id) BlueHi else Muted, maxLines = 1)
                             }
                         }
                         repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
@@ -754,34 +746,33 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                 }
             }
         }
-        if (mode == "voice_design") {
+        // ① 描述造音色模式：描述预设 / 音色维度 / 自建预设，三块只在这一模式出现。
+        if (draft.mode == "voice_design") {
             Spacer(Modifier.height(12.dp))
             SoftCard(Modifier.fillMaxWidth()) {
-                Text("描述预设（点一条，长文才进模型）", fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Text("描述预设", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
                 Spacer(Modifier.height(8.dp))
                 DescPresets.ALL.chunked(2).forEach { row ->
                     Row(Modifier.fillMaxWidth()) {
                         row.forEach { d ->
                             Box(Modifier.weight(1f).padding(3.dp).clip(RoundedCornerShape(12.dp))
-                                .background(if (preset == d.id) BlueLo else MaterialTheme.colorScheme.background)
-                                .clickable { preset = d.id }.padding(vertical = 10.dp),
+                                .background(if (draft.preset == d.id) BlueLo else MaterialTheme.colorScheme.background)
+                                .clickable { onDraft(draft.copy(preset = d.id)) }.padding(vertical = 10.dp),
                                 contentAlignment = Alignment.Center) {
                                 Text(d.short, fontSize = 12.sp,
-                                    color = if (preset == d.id) BlueHi else Muted, maxLines = 1)
+                                    color = if (draft.preset == d.id) BlueHi else Muted, maxLines = 1)
                             }
                         }
                         repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
-        }
-        if (mode == "voice_design") {
             Spacer(Modifier.height(12.dp))
             SoftCard(Modifier.fillMaxWidth()) {
                 var dimOpen by remember { mutableStateOf(false) }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("12 维音色编辑", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    Text("音色维度", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
                         .clickable { dimOpen = !dimOpen }.padding(horizontal = 10.dp, vertical = 6.dp)) {
@@ -789,7 +780,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                     }
                 }
                 val dims = VoiceDimensions.parse(state.voiceDims)
-                Text(VoiceDimensions.render(dims).ifBlank { "全不指定 · 用描述预设或中性声" },
+                Text(VoiceDimensions.render(dims).ifBlank { "未指定" },
                     fontSize = 12.sp, color = Muted, maxLines = 2)
                 if (dimOpen) {
                     Spacer(Modifier.height(8.dp))
@@ -813,47 +804,73 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                         }
                     }
                     Spacer(Modifier.height(6.dp))
-                    SmallPill("清空 12 维") { repo.setVoiceDims("") }
+                    SmallPill("清空") { repo.setVoiceDims("") }
                 }
             }
             Spacer(Modifier.height(12.dp))
-            UserPresetCard("自建描述预设 · 声音", state.userPresetsVoice, preset,
-                onPick = { repo.setPreset(it) }, onSave = { repo.setUserPresetsVoice(it) },
+            UserPresetCard("声音预设", state.userPresetsVoice, draft.preset,
+                onPick = { onDraft(draft.copy(preset = it)) }, onSave = { repo.setUserPresetsVoice(it) },
                 onToast = onToast)
             Spacer(Modifier.height(12.dp))
-            UserPresetCard("自建描述预设 · 风格", state.userPresetsStyle, preset,
-                onPick = { repo.setPreset(it) }, onSave = { repo.setUserPresetsStyle(it) },
+            UserPresetCard("风格预设", state.userPresetsStyle, draft.preset,
+                onPick = { onDraft(draft.copy(preset = it)) }, onSave = { repo.setUserPresetsStyle(it) },
                 onToast = onToast)
         }
-        Spacer(Modifier.height(12.dp))
-        SoftCard(Modifier.fillMaxWidth()) {
-            Text("附加语气（不冲淡身份层）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
-                .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart) {
-                BasicTextField(value = desc, onValueChange = { desc = it }, modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
-                    decorationBox = { inner -> if (desc.isEmpty()) Text("中性声", fontSize = 13.sp, color = Muted); inner() })
+        // ③ 参考音频模式：参考 WAV 导入是这一模式独有的调音主体，之前只在更多页有入口。
+        if (draft.mode == "base") {
+            Spacer(Modifier.height(12.dp))
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text("参考音频", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                val ref = java.io.File(state.voiceRef)
+                val refLine = when {
+                    state.voiceRef.isBlank() -> "未导入"
+                    ref.isFile -> ref.name
+                    else -> "文件已失效"
+                }
+                Text(refLine, fontSize = 12.sp, color = Muted, maxLines = 1)
+                Spacer(Modifier.height(8.dp))
+                SmallPill(if (state.voiceRef.isBlank()) "导入 WAV" else "重选 WAV") { onImportRef() }
+            }
+        }
+        // base 模式引擎会清空 instruct，这里不给一个填了也不生效的输入框。
+        if (draft.mode != "base") {
+            Spacer(Modifier.height(12.dp))
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text(if (draft.mode == "custom_voice") "念法" else "附加语气",
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                    .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp),
+                    contentAlignment = Alignment.CenterStart) {
+                    BasicTextField(value = draft.desc, onValueChange = { onDraft(draft.copy(desc = it)) },
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                        decorationBox = { inner -> if (draft.desc.isEmpty()) Text("中性声", fontSize = 13.sp, color = Muted); inner() })
+                }
             }
         }
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("采样链（9 项）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                Text("采样链", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                     color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
                     .clickable { editing = !editing }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(if (editing) "收起编辑" else "编辑", fontSize = 12.sp, color = BlueHi)
+                    Text(if (editing) "收起" else "编辑", fontSize = 12.sp, color = BlueHi)
                 }
             }
             Spacer(Modifier.height(8.dp))
-            SamplingPresets.ALL.forEach { sp ->
-                Row(Modifier.fillMaxWidth().clickable { repo.setParams(sp.p); onToast("已套用「${sp.name}」") }
-                    .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(sp.name, fontSize = 12.sp, color = BlueHi, modifier = Modifier.width(78.dp))
-                    Text(sp.why, fontSize = 12.sp, color = Muted, maxLines = 1)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                SamplingPresets.ALL.forEach { sp ->
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .clickable { repo.setParams(sp.p); onToast("已套用") }
+                        .padding(vertical = 8.dp), contentAlignment = Alignment.Center) {
+                        Text(sp.name, fontSize = 12.sp, color = BlueHi, maxLines = 1)
+                    }
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -873,21 +890,21 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
             }
             if (editing) {
                 Spacer(Modifier.height(8.dp))
-                SmallPill("保存这 9 项") {
+                SmallPill("保存") {
                     var q = p
                     ParamCatalog.ALL.forEachIndexed { i, sp ->
                         q = ParamCatalog.withValue(q, sp.key, drafts[i]) ?: run {
-                            onToast("${sp.label} 填的不是 ${sp.min}~${sp.max} 的数"); return@SmallPill
+                            onToast("${sp.label} 范围 ${sp.min}~${sp.max}"); return@SmallPill
                         }
                     }
-                    repo.setParams(q); editing = false; onToast("采样参数已保存")
+                    repo.setParams(q); editing = false; onToast("已保存")
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
-            ToggleRow("拟声表达（哭/笑/叹/咳自动带语气）", state.nonVerbal) { repo.setNonVerbal(it) }
-            ToggleRow("站点噪声整行过滤（不改正文字）", state.siteNoise) { repo.setSiteNoise(it) }
+            ToggleRow("拟声表达", state.nonVerbal) { repo.setNonVerbal(it) }
+            ToggleRow("站点噪声过滤", state.siteNoise) { repo.setSiteNoise(it) }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("段间静音", fontSize = 12.sp, color = Muted, modifier = Modifier.width(96.dp))
                 listOf(0, 300, 600).forEach { v ->
@@ -911,18 +928,10 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
             }
         }
         Spacer(Modifier.height(12.dp))
-        Row {
-            SmallPill("试听一句") {
-                // v0.6.0：不建任务、不进队列，用当前调音台全部参数立刻合成一句并播放。
-                onPreview()
-                onToast("正在用当前设置试听一句…")
-            }
-            Spacer(Modifier.width(8.dp))
-            SmallPill("保存调音台") {
-                repo.setVoiceMode(mode); repo.setSpeaker(speaker); repo.setPreset(preset)
-                repo.setExtraInstruct(desc); repo.setParams(p.copy(lang = lang))
-                onToast("音色与参数已保存，新任务立即生效")
-            }
+        // 保存键在右上角（0.7.5），这里只留试听：不建任务、不进队列。
+        SmallPill("试听一句") {
+            onPreview()
+            onToast("试听中")
         }
     }
 }
