@@ -365,6 +365,12 @@ for a in ['val gridFadePx =', 'alpha = (remain.toFloat() / gridFadePx).coerceIn(
     if a not in pages:
         errs.append('到底阴影缺 ' + a)
 
+# ── v0.1.16：订阅源附件必须真能下（曾出现 atom 对但 enclosure 404） ──
+for a in ['APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME}"',
+          '附件直链自检', 'head[:2] == b"PK"', '附件直链自检 206+PK：{apk_ok}']:
+    if a not in feed:
+        errs.append('订阅源附件探测缺 ' + a)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)

@@ -27,7 +27,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 VER = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 APK_NAME = f"nianbai-v{VER}.apk"
 FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"
-APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"
+APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME}"
 RELEASE_APK = (
     f"https://github.com/{OWNER}/{SRC}/releases/download/v{VER}/{APK_NAME}"
 )
@@ -234,11 +234,30 @@ def main():
         print(f"参考：@main 别名指向本版={('念白 v' + VER) in ref_body}（仅记录，不影响自检）")
     except Exception as e:  # noqa: BLE001
         print(f"参考：@main 别名探针跳过 {e}")
+    # v0.1.16：订阅源指向本版还不够——atom 里的 enclosure 直链也必须真能下。
+    # 实测无别名 APK 路径 404、@main / @latest / @sha / raw 四种 206+PK，故 APK_CDN 用 @main。
+    apk_ok = False
+    for attempt in range(3):
+        try:
+            req = urllib.request.Request(APK_CDN, headers={
+                "User-Agent": "nianbai-feed", "Range": "bytes=0-3"})
+            with urllib.request.urlopen(req, timeout=60) as r:
+                head = r.read(4)
+            apk_ok = head[:2] == b"PK" and r.status in (200, 206)
+            print(f"附件直链自检 {attempt + 1}/3：HTTP {r.status} 头 {head!r} 可达={apk_ok}")
+            if apk_ok:
+                break
+        except Exception as e:  # noqa: BLE001
+            print(f"附件直链自检 {attempt + 1}/3 跳过：{e}")
+        time.sleep(6)
+    if not apk_ok:
+        print(f"::error::订阅源附件直链不可达：{APK_CDN}")
     print(f"参考：jsdelivr purge 成功形式={sorted(set(purge_ok))}")
     step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if step_summary:
         with open(step_summary, "a", encoding="utf-8") as f:
             f.write(f"- 订阅源自检指向本版：{feed_ok}\n")
+            f.write(f"- 附件直链自检 206+PK：{apk_ok}\n")
             f.write(f"- purge 成功形式：{sorted(set(purge_ok))}\n")
 
     print("订阅链接（固定）：" + FEED_URL)
