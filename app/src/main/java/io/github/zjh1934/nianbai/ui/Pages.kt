@@ -117,6 +117,7 @@ private const val DEMO_TOTAL = 76
 private const val DEMO_DOING = 10
 private val TILE_GAP = 6.dp
 private val CARD_H = 264.dp
+private val TABS_H = 46.dp // FacetsRow 高度（分面头）
 
 private const val KEY_TAIL = "tail"
 
