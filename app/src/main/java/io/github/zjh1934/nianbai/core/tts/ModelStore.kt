@@ -23,6 +23,7 @@ object ModelStore {
     )
     fun dir(ctx: Context) = File(ctx.filesDir, "models").apply { mkdirs() }
 
+    /** v0.3.0：按调音台选中的音色模式（voice_design / custom_voice / base）挑 talker。 */
     fun status(ctx: Context, mode: String = "voice_design"): ModelStatus {
         val d = dir(ctx)
         val codec = File(d, CODEC)

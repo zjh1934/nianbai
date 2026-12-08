@@ -1,11 +1,15 @@
 package io.github.zjh1934.nianbai.core.tts
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import io.github.zjh1934.nianbai.core.audio.WavMerger
 import io.github.zjh1934.nianbai.core.derive.*
+import io.github.zjh1934.nianbai.core.diag.EventLog
 import io.github.zjh1934.nianbai.core.request.RemoteClient
 import kotlinx.coroutines.*
 import java.io.File
-import java.util.UUID
 
 /** 后端可换：本地上游 qwentts.cpp / 远端 HTTP / 局域网 HTTP。业务链路完全共用。 */
 interface TtsBackend {
@@ -16,16 +20,16 @@ interface TtsBackend {
     fun cancel()
 }
 
-class LocalBackend(private val ctx: Context) : TtsBackend {
+class LocalBackend(private val ctx: Context, private val mode: () -> String) : TtsBackend {
     override val name = "上游 qwentts.cpp · 本地 1.7B"
     override fun ready() = NativeTts.available && NativeTts.isLoaded()
     override fun unavailableReason(): String = when {
         !NativeTts.available -> "引擎 .so 未随包编译：${NativeTts.reason}"
-        !NativeTts.isLoaded() -> ModelStore.status(ctx).missing.joinToString("、").ifBlank { "模型未加载" }
+        !NativeTts.isLoaded() -> ModelStore.status(ctx, mode()).missing.joinToString("、").ifBlank { "模型未加载" }
         else -> ""
     }
     override suspend fun synth(text: String, p: SynthParams, out: File) = withContext(Dispatchers.Default) {
-        val st = ModelStore.status(ctx)
+        val st = ModelStore.status(ctx, mode())
         if (!st.ready) return@withContext false to "缺权重：" + st.missing.joinToString("、")
         if (!NativeTts.isLoaded()) {
             if (!NativeTts.load(st.talker!!, st.codec!!)) return@withContext false to NativeTts.lastError()
@@ -45,41 +49,94 @@ class RemoteBackend(private val ep: () -> Endpoint, override val name: String) :
     override fun cancel() {}
 }
 
-/** 单协程串行消费 QUEUED 段；暂停用 state.stopped，取消只影响当前合成。 */
-class SynthRunner(
-    private val ctx: Context,
-    private val repo: NbRepository,
-) {
+/**
+ * v0.3.0 · 单协程串行消费 QUEUED 段。
+ * 对照老听本 Producer / BatteryGate / NonVerbal / WavMerger 的语义，按念白一份真值重写：
+ *  · 冷启动恢复被杀在半路的块；只补缺失块、已 DONE 的不重做
+ *  · 低电保护只拦本地电子书制作（<20%，不看是否在充电），其它来源不受影响
+ *  · 站点噪声整行过滤 + 拟声表达追加 instruct + 音色模式/预设音色/附加语气
+ *  · 失败按 gateRetries 自动重做，超出才留 FAILED 等手动重试
+ *  · 一章所有块 DONE 立刻流式拼成章成品 WAV（校验 24kHz/单声道/16bit、段间静音）
+ */
+class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
     private var job: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val local = LocalBackend(ctx)
+    private val local = LocalBackend(ctx) { repo.state.value.voiceMode }
     private val remote = RemoteBackend({ repo.state.value.remote }, "远端请求 · HTTP")
     private val lan = RemoteBackend({ repo.state.value.lan }, "局域网请求 · HTTP")
+    private val audioDir = File(ctx.filesDir, "audio").apply { mkdirs() }
 
     private fun backendFor(s: String): TtsBackend = when (s) {
         "远端请求" -> remote
         "局域网请求" -> lan
         else -> local
     }
+    /** 严格按字面：电量 < 20% 才拦，读不到电池一律放行。 */
+    private fun lowBatteryBlocked(): Boolean {
+        if (!repo.state.value.lowBatteryGuard) return false
+        return try {
+            val i = ctx.applicationContext.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+                ?: return false
+            val level = i.getIntExtra(BatteryManager.EXTRA_LEVEL, -1)
+            val scale = i.getIntExtra(BatteryManager.EXTRA_SCALE, -1)
+            if (level < 0 || scale <= 0) false else (level * 100 / scale) < 20
+        } catch (_: Throwable) { false }
+    }
+    private fun paramsFor(s: NbState, text: String): SynthParams {
+        val preset = DescPresets.find(s.presetId)?.long.orEmpty()
+        val base = listOf(preset, s.extraInstruct).filter { it.isNotBlank() }.joinToString("。")
+        val instruct = if (s.nonVerbal) NonVerbal.instruct(base, text) else base
+        return s.params.copy(
+            lang = s.params.lang.ifBlank { "Chinese" },
+            speaker = if (s.voiceMode == "custom_voice") s.speaker else "",
+            instruct = if (s.voiceMode == "base") "" else instruct,
+        )
+    }
+    /** 章成品：所有块齐了才拼，失败留着小块，不假装完成。 */
+    private fun mergeIfComplete(t: NbTask) {
+        if (t.mergedWav != null || t.segs.isEmpty() || !t.segs.all { it.state == TaskState.DONE }) return
+        val parts = t.segs.mapNotNull { it.wav }.map(::File).filter { it.isFile }
+        if (parts.size != t.segs.size) return
+        val out = File(audioDir, "${t.id}_chapter.wav")
+        if (WavMerger.merge(parts, out, repo.state.value.gapMs)) {
+            repo.setMergedWav(t.id, out.absolutePath)
+            EventLog.log(ctx, "MERGE_DONE", "segs=${parts.size} bytes=${out.length()}")
+        } else EventLog.log(ctx, "MERGE_FAIL", "小块全留着")
+    }
 
     fun start() {
         if (job?.isActive == true) return
+        repo.recoverInterrupted()
         job = scope.launch {
             while (isActive) {
-                val state = repo.state.value
-                val task = state.tasks.firstOrNull { t -> t.segs.any { it.state == TaskState.QUEUED } }
-                if (task == null || state.stopped) { delay(400); continue }
+                val s = repo.state.value
+                val task = s.tasks.firstOrNull { t -> t.segs.any { it.state == TaskState.QUEUED } }
+                if (task == null || (s.stopped && !s.autoResume)) { delay(400); continue }
                 val seg = task.segs.first { it.state == TaskState.QUEUED }
+                // 只拦本地电子书制作；远端/网关/单段合成不受影响
+                if (task.scope == "电子书" && task.origin != "gateway" && lowBatteryBlocked()) {
+                    repo.failSeg(task.id, seg.index, "电量低于 20%，电子书制作先等等")
+                    EventLog.log(ctx, "BATTERY_GATE", "scope=${task.scope}")
+                    delay(3000); continue
+                }
                 val backend = backendFor(task.scope)
                 if (!backend.ready()) {
                     repo.failSeg(task.id, seg.index, backend.unavailableReason())
                     delay(1200); continue
                 }
                 repo.markDoing(task.id, seg.index)
-                val out = File(File(ctx.filesDir, "audio").apply { mkdirs() }, "${task.id}_${seg.index}.wav")
-                val (ok, err) = backend.synth(seg.text, task.params, out)
-                if (ok) repo.finishSeg(task.id, seg.index, out.absolutePath)
-                else repo.failSeg(task.id, seg.index, err ?: "未知错误")
+                val text = if (s.siteNoise) SiteNoise.clean(seg.text) else seg.text
+                val out = File(audioDir, "${task.id}_${seg.index}.wav")
+                val (ok, err) = backend.synth(text, paramsFor(s, text), out)
+                if (ok) {
+                    repo.finishSeg(task.id, seg.index, out.absolutePath)
+                    mergeIfComplete(repo.state.value.tasks.firstOrNull { it.id == task.id } ?: task)
+                } else {
+                    repo.failSeg(task.id, seg.index, err ?: "未知错误")
+                    if (repo.autoRetry(task.id, seg.index, s.gateRetries)) {
+                        EventLog.log(ctx, "SEG_RETRY", "seg=${seg.index}")
+                    }
+                }
             }
         }
     }

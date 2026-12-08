@@ -1,6 +1,10 @@
 package io.github.zjh1934.nianbai.ui
 
 import io.github.zjh1934.nianbai.core.derive.NbDerive
+import io.github.zjh1934.nianbai.core.derive.BookEntry
+import io.github.zjh1934.nianbai.core.derive.NbTask
+import io.github.zjh1934.nianbai.core.audio.PlaybackUi
+import androidx.compose.material3.Slider
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
@@ -88,10 +92,8 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** 当前导入的电子书：书名登记在「切换来源」，首页卡片里不再重复（v0.1.15）。 */
+/** v0.3.0：书名不再写死，来自 NbState.books / activeBook；进度条由该书真实块数派生。 */
 const val DEMO_BOOK_TITLE = "《雪落山河》"
-
-/** 整本合成进度（演示真值 271/5031 ≈ 5.4%）：只画纯条，不写百分比与段数。 */
 private const val BOOK_PROGRESS = 0.054f
 
 /** 扇形动作：按从下到上排列，第 0 项最靠近球（照 FluxOrbAction 口径）。 */
@@ -129,6 +131,7 @@ fun rememberOrbState(): OrbState = remember { OrbState() }
 @Composable
 fun AppTopBar(
     scope: String,
+    bookTitle: String = "",
     onScopeClick: () -> Unit,
     stopped: Boolean,
     onToggleStop: () -> Unit,
@@ -151,7 +154,7 @@ fun AppTopBar(
             // 在线圆点：7dp，照 FluxHostPill 的 presence dot
             Box(Modifier.size(7.dp).clip(CircleShape).background(Good))
             // 电子书来源直接显示书名：书名归「切换来源」管，胶囊就是它的入口
-            Text(if (scope == "电子书") DEMO_BOOK_TITLE else scope,
+            Text(if (scope == "电子书") (bookTitle.ifBlank { "还没有导入的书" }) else scope,
                 fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
@@ -188,6 +191,11 @@ fun ScopeSwitchSheet(
     scopes: List<String>,
     onScope: (String) -> Unit,
     onClose: () -> Unit,
+    books: List<BookEntry> = emptyList(),
+    activeBook: String = "",
+    onBook: (String) -> Unit = {},
+    bookProgress: Float = 0f,
+    onImportBook: () -> Unit = {},
 ) {
     // 与短按输入页一致：遮罩原地淡入淡出，只有面板滑入滑出。
     Box(Modifier.fillMaxSize()) {
@@ -273,7 +281,7 @@ fun ScopeSwitchSheet(
                                 ) { Glyph(GlyphKind.FILE, Muted, 20.dp) }
                                 Spacer(Modifier.width(12.dp))
                                 Column(Modifier.weight(1f)) {
-                                    Text(if (isBook) DEMO_BOOK_TITLE else s,
+                                    Text(if (isBook) (activeBook.ifBlank { "还没有导入的书" }) else s,
                                         fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
                                         color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                                     subtitles[s]?.let {
@@ -295,7 +303,7 @@ fun ScopeSwitchSheet(
                                         .clip(CircleShape)
                                         .background(MaterialTheme.colorScheme.surface)
                                 ) {
-                                    Box(Modifier.fillMaxWidth(BOOK_PROGRESS).height(4.dp)
+                                    Box(Modifier.fillMaxWidth(bookProgress.coerceIn(0f, 1f)).height(4.dp)
                                         .clip(CircleShape).background(Blue))
                                 }
                                 Spacer(Modifier.height(8.dp))
@@ -303,10 +311,40 @@ fun ScopeSwitchSheet(
                         }
                     }
                 }
+                // v0.3.0 · 已导入的书都挂在「切换来源」这一条链路上，点一本就切书。
+                if (isBookScopeSelected(scope) || books.isNotEmpty()) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("书架 · ${books.size} 本", fontSize = 12.sp, color = Muted,
+                        modifier = Modifier.padding(start = 4.dp, bottom = 6.dp))
+                    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
+                        .background(MaterialTheme.colorScheme.background)
+                        .border(0.5.dp, Hair, RoundedCornerShape(18.dp))) {
+                        books.forEachIndexed { i, b ->
+                            if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+                            Row(Modifier.fillMaxWidth().height(48.dp)
+                                .background(if (b.title == activeBook) BlueLo else Color.Transparent)
+                                .clickable { onBook(b.title); onScope("电子书"); onClose() }
+                                .padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Glyph(GlyphKind.FILE, Muted, 18.dp)
+                                Spacer(Modifier.width(10.dp))
+                                Text(b.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
+                                    modifier = Modifier.weight(1f), maxLines = 1)
+                                Text("${b.chapterCount} 章", fontSize = 11.sp, color = Muted)
+                                if (b.title == activeBook) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().height(44.dp).clickable { onImportBook(); onClose() }
+                            .padding(horizontal = 14.dp), contentAlignment = Alignment.CenterStart) {
+                            Text("＋ 导入新书", fontSize = 12.sp, color = BlueHi)
+                        }
+                    }
+                }
             }
         }
     }
 }
+
+private fun isBookScopeSelected(scope: String) = scope == "电子书"
 
 /** 底部常驻坞（4 项）与右下角新建球：两者是**兄弟**，坞右侧预留 70dp。 */
 @Composable
@@ -844,48 +882,152 @@ private fun SoftCardPlaceholder() {
 }
 
 /** 底部第 3 个 Tab：播放器整页铺开，播放已完成块的 WAV 队列。 */
+/** ③ 播放器 Tab：三态 / 倍速 / 进度 / 断点续听 / 播放列表，全部读同一份 PlaybackUi。 */
 @Composable
 fun PlayerPage(
     d: NbDerive,
-    onPlay: () -> Unit,
+    ui: PlaybackUi,
+    onPlayAll: () -> Unit,
     onPause: () -> Unit,
+    onResume: () -> Unit,
     onStop: () -> Unit,
+    onNext: () -> Unit,
+    onPrev: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onMode: (Int) -> Unit,
+    onSpeed: (Float) -> Unit,
     onToast: (String) -> Unit,
 ) {
-    val paths = d.tasks.flatMap { t -> t.segs.mapNotNull { it.wav } }
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 96.dp)
-    ) {
+    val tracks = d.tasks.flatMap { t ->
+        if (t.mergedWav != null) listOf(t.title)
+        else t.segs.mapIndexedNotNull { i, g -> if (g.wav != null) "${t.title} · 第 ${i + 1} 块" else null }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = 20.dp).padding(bottom = 96.dp)) {
         Spacer(Modifier.height(12.dp))
         Text("播放器", fontSize = 20.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(64.dp))
-        Text(d.active?.title?.ifBlank { "《还没有在播放》" } ?: "《还没有在播放》",
-            fontSize = 22.sp, fontWeight = FontWeight.Bold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(8.dp))
-        Text(if (paths.isEmpty()) "还没有合成好的音频块" else "${paths.size} 块音频就绪",
-            fontSize = 13.sp, color = Muted)
-        Spacer(Modifier.height(36.dp))
-        Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
-            .background(MaterialTheme.colorScheme.background))
-        Spacer(Modifier.height(36.dp))
+        Spacer(Modifier.height(40.dp))
+        Text(ui.label.ifBlank { "《还没有在播放》" }, fontSize = 20.sp,
+            fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+        Spacer(Modifier.height(6.dp))
+        Text(if (tracks.isEmpty()) "还没有合成好的音频块" else "${tracks.size} 块音频就绪 · 章成品优先",
+            fontSize = 12.sp, color = Muted)
+        Spacer(Modifier.height(24.dp))
+        Slider(
+            value = if (ui.durationMs > 0) (ui.positionMs.toFloat() / ui.durationMs).coerceIn(0f, 1f) else 0f,
+            onValueChange = { onSeek((it * ui.durationMs).toLong()) },
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.fillMaxWidth()) {
+            Text(mmss(ui.positionMs), fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
+            Text(mmss(ui.durationMs), fontSize = 11.sp, color = Muted)
+        }
+        Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(48.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background)
-                .clickable { onStop() }, contentAlignment = Alignment.Center) {
-                Glyph(GlyphKind.PREV, MaterialTheme.colorScheme.onSurface, 22.dp)
+            Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .clickable { onPrev() }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.PREV, MaterialTheme.colorScheme.onSurface, 20.dp)
             }
-            Box(Modifier.size(68.dp).clip(CircleShape).background(Blue)
-                .clickable { if (paths.isEmpty()) onToast("还没有音频") else onPlay() },
+            Box(Modifier.size(66.dp).clip(CircleShape).background(Blue)
+                .clickable { if (tracks.isEmpty()) onToast("还没有音频") else if (ui.playing) onPause() else if (ui.index >= 0) onResume() else onPlayAll() },
                 contentAlignment = Alignment.Center) {
-                Glyph(GlyphKind.PLAY, Color.White, 28.dp)
+                Glyph(if (ui.playing) GlyphKind.PAUSE else GlyphKind.PLAY, Color.White, 26.dp)
             }
-            Box(Modifier.size(48.dp).clip(CircleShape)
-                .background(MaterialTheme.colorScheme.background)
-                .clickable { onPause() }, contentAlignment = Alignment.Center) {
-                Glyph(GlyphKind.PAUSE, MaterialTheme.colorScheme.onSurface, 22.dp)
+            Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .clickable { onNext() }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.NEXT, MaterialTheme.colorScheme.onSurface, 20.dp)
+            }
+            Box(Modifier.size(44.dp).clip(CircleShape).background(MaterialTheme.colorScheme.background)
+                .clickable { onStop() }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.TRASH, Muted, 18.dp)
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            listOf("顺序", "随机", "循环").forEachIndexed { i, n ->
+                Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (ui.mode == i) BlueLo else MaterialTheme.colorScheme.background)
+                    .clickable { onMode(i) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(n, fontSize = 11.sp, color = if (ui.mode == i) BlueHi else Muted)
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                Box(Modifier.padding(start = 4.dp).clip(RoundedCornerShape(10.dp))
+                    .background(if (ui.speed == v) BlueLo else MaterialTheme.colorScheme.background)
+                    .clickable { onSpeed(v) }.padding(horizontal = 7.dp, vertical = 6.dp)) {
+                    Text("${v}×", fontSize = 10.sp, color = if (ui.speed == v) BlueHi else Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        SmallPill("从头播放全部") { if (tracks.isEmpty()) onToast("还没有音频") else onPlayAll() }
+        Spacer(Modifier.height(16.dp))
+        Text("播放列表", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(8.dp))
+        tracks.take(30).forEachIndexed { i, name ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+                Text(if (i == ui.index) "▶" else "${i + 1}", fontSize = 11.sp,
+                    color = if (i == ui.index) BlueHi else Muted, modifier = Modifier.width(28.dp))
+                Text(name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f), maxLines = 1)
+            }
+        }
+    }
+}
+
+private fun mmss(ms: Long): String {
+    val s = (ms / 1000).coerceAtLeast(0)
+    return "%02d:%02d".format(s / 60, s % 60)
+}
+
+/**
+ * 通用文本浮层：点音频小块看该块正文 / 运行日志筛选 / 关于与更新结果共用。
+ * 遮罩原地淡入、只有面板滑，不做整屏跟随动画。
+ */
+@Composable
+fun SimpleOverlay(
+    open: Boolean,
+    title: String,
+    body: String,
+    onClose: () -> Unit,
+    onCopy: (String) -> Unit = {},
+    copyLabel: String = "复制",
+) {
+    Box(Modifier.fillMaxSize()) {
+        AnimatedVisibility(visible = open, enter = androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut()) {
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.28f)).clickable { onClose() })
+        }
+        AnimatedVisibility(visible = open, enter = slideInVertically { it },
+            exit = slideOutVertically { it }, modifier = Modifier.align(Alignment.BottomCenter)) {
+            Column(Modifier.fillMaxWidth().heightIn(max = 520.dp)
+                .navigationBarsPadding().imePadding()
+                .clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 20.dp).padding(top = 10.dp, bottom = 18.dp)) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(CircleShape).background(Hair)
+                    .align(Alignment.CenterHorizontally))
+                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(title, fontSize = 19.sp, fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                    Box(Modifier.size(32.dp).clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.background)
+                        .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                        Text("×", fontSize = 18.sp, color = Muted)
+                    }
+                }
+                Spacer(Modifier.height(12.dp))
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState())) {
+                    Text(body, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
+                        lineHeight = 20.sp)
+                }
+                Spacer(Modifier.height(12.dp))
+                SmallPill(copyLabel) { onCopy(body) }
             }
         }
     }

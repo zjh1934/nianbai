@@ -6,6 +6,14 @@ import io.github.zjh1934.nianbai.core.derive.TaskState
 import io.github.zjh1934.nianbai.core.derive.NbRepository
 import io.github.zjh1934.nianbai.core.derive.derive
 import io.github.zjh1934.nianbai.core.tts.ModelStore
+import io.github.zjh1934.nianbai.core.tts.VoiceModes
+import io.github.zjh1934.nianbai.core.tts.Speakers
+import io.github.zjh1934.nianbai.core.tts.DescPresets
+import io.github.zjh1934.nianbai.core.tts.SamplingPresets
+import io.github.zjh1934.nianbai.core.tts.ParamCatalog
+import io.github.zjh1934.nianbai.core.tts.ModelLinks
+import io.github.zjh1934.nianbai.core.diag.EventLog
+import io.github.zjh1934.nianbai.core.request.RequestArchive
 import io.github.zjh1934.nianbai.core.tts.NativeTts
 import io.github.zjh1934.nianbai.core.tts.SynthParams
 import androidx.compose.runtime.collectAsState
@@ -173,6 +181,8 @@ fun HomePage(
     onPlay: (NbTask) -> Unit,
     onCopy: (NbTask) -> Unit,
     onDelete: (NbTask) -> Unit,
+    onRetry: (NbTask) -> Unit,
+    onSegClick: (Int) -> Unit,
 ) {
     val listState = rememberLazyListState()
     val tracker = remember(listState) { HomeScrollTracker(listState) }
@@ -235,7 +245,7 @@ fun HomePage(
         Box(
             Modifier.fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp)
-        ) { RealtimePreviewCard(d = d, onToast = onToast) }
+        ) { RealtimePreviewCard(d = d, onToast = onToast, onSegClick = onSegClick) }
 
         // ── 下半模块：分面头 + 独立任务列表；只有这里的上扒手势会让它向上吸附 ──
         Column(
@@ -288,7 +298,7 @@ fun HomePage(
                         ),
                         coordinator = coordinator,
                         modifier = Modifier.padding(bottom = 8.dp)
-                    ) { TaskDemoRow(task = task, onToast = onToast) }
+                    ) { TaskDemoRow(task = task, onToast = onToast, onRetry = onRetry) }
                 }
                 item(key = KEY_TAIL) { Spacer(Modifier.height(with(density) { tailPx.toDp() })) }
             }
@@ -405,7 +415,7 @@ private fun FacetsRow(facet: Int, counts: Triple<Int, Int, Int>, onFacet: (Int) 
 
 /** 任务行：数据来自唯一真值 NbDerive，不再有演示书名/条数。 */
 @Composable
-private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit) {
+private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit, onRetry: (NbTask) -> Unit) {
     val done = task.segs.count { it.state == TaskState.DONE }
     val doing = task.segs.count { it.state == TaskState.SYNTHESIZING }
     val failed = task.segs.count { it.state == TaskState.FAILED }
@@ -435,6 +445,13 @@ private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit) {
             Spacer(Modifier.height(4.dp))
             Text(meta, fontSize = 11.sp, color = Muted, maxLines = 1)
         }
+        if (failed > 0) {
+            Spacer(Modifier.width(6.dp))
+            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFFDE8E8))
+                .clickable { onRetry(task) }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                Text("重试", fontSize = 11.sp, color = Color(0xFFD64545))
+            }
+        }
         Spacer(Modifier.width(8.dp))
         Box(Modifier.size(34.dp).clip(CircleShape).border(1.dp, Hair, CircleShape),
             contentAlignment = Alignment.Center) { Glyph(GlyphKind.EXTERNAL, Muted, 16.dp) }
@@ -447,7 +464,7 @@ private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit) {
  * 其余三种标题行直接放正文。卡片总高 [CARD_H] 固定，音频方块区上下滑。
  */
 @Composable
-fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit) {
+fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int) -> Unit = {}) {
     var expanded by remember { mutableStateOf(false) }
     val textScroll = rememberScrollState()
     val gridScroll = rememberScrollState()
@@ -542,7 +559,7 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit) {
                                             .clip(RoundedCornerShape(7.dp))
                                             .background(fill)
                                             .border(1.dp, stroke, RoundedCornerShape(7.dp))
-                                            .clickable { onToast("第 $seg 块 · ${st.name}") },
+                                            .clickable { onSegClick(seg - 1) },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text("$seg", fontSize = SEG_TEXT_SP,
@@ -570,94 +587,221 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit) {
     }
 }
 
-/** ② 调音台：参数写进唯一真值，试听真建一条任务。 */
+/** ② 调音台：音色三模式 / 九个预设音色 / 描述预设 / 九项采样参数 / 朗读语义，全部真接。 */
 @Composable
 fun MixerPage(repo: NbRepository, onToast: (String) -> Unit) {
     val state by repo.state.collectAsState()
     val p = state.params
-    var desc by remember { mutableStateOf(p.instruct) }
-    var lang by remember { mutableStateOf(p.lang) }
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    Column(
-        Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 96.dp)
-    ) {
+    var desc by remember { mutableStateOf(state.extraInstruct) }
+    var lang by remember { mutableStateOf(p.lang) }
+    var mode by remember { mutableStateOf(state.voiceMode) }
+    var speaker by remember { mutableStateOf(state.speaker) }
+    var preset by remember { mutableStateOf(state.presetId) }
+    var editing by remember { mutableStateOf(false) }
+    val drafts = remember { mutableStateListOf<String>().apply { repeat(ParamCatalog.ALL.size) { add("") } } }
+    LaunchedEffect(editing, p) {
+        if (editing) ParamCatalog.ALL.forEachIndexed { i, sp -> drafts[i] = ParamCatalog.read(p, sp.key) }
+    }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Text("调音台", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface)
+        Spacer(Modifier.height(4.dp))
+        Text("上游 qwentts.cpp · ${VoiceModes.label(mode)} · ${if (NativeTts.available) NativeTts.version else "引擎 .so 未编译"}",
+            fontSize = 11.sp, color = Muted)
+        Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
-            Text("调音台", fontSize = 17.sp, fontWeight = FontWeight.Bold,
+            Text("音色模式", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(4.dp))
-            Text("上游 qwentts.cpp · ${ModelStore.status(ctx).mode} · ${if (NativeTts.available) NativeTts.version else "引擎 .so 未编译"}",
-                fontSize = 11.sp, color = Muted)
-            Spacer(Modifier.height(12.dp))
+            Spacer(Modifier.height(8.dp))
+            VoiceModes.ALL.forEachIndexed { i, m ->
+                if (i > 0) Spacer(Modifier.height(6.dp))
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                    .background(if (mode == m.id) BlueLo else MaterialTheme.colorScheme.background)
+                    .clickable { mode = m.id }.padding(horizontal = 12.dp, vertical = 9.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(m.label, fontSize = 13.sp, color = if (mode == m.id) BlueHi else MaterialTheme.colorScheme.onSurface)
+                        Text(m.hint, fontSize = 10.sp, color = Muted)
+                    }
+                    if (mode == m.id) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        SoftCard(Modifier.fillMaxWidth()) {
+            Text("语言", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth()) {
                 listOf("Chinese", "English", "auto").forEachIndexed { i, label ->
                     if (i > 0) Spacer(Modifier.width(8.dp))
-                    Box(
-                        Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
-                            .background(if (lang == label) BlueLo else MaterialTheme.colorScheme.background)
-                            .clickable { lang = label }
-                            .padding(vertical = 12.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(label, fontSize = 12.sp,
-                            color = if (lang == label) BlueHi else Muted,
-                            fontWeight = if (lang == label) FontWeight.SemiBold else FontWeight.Normal)
+                    Box(Modifier.weight(1f).clip(RoundedCornerShape(14.dp))
+                        .background(if (lang == label) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { lang = label }.padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center) {
+                        Text(label, fontSize = 12.sp, color = if (lang == label) BlueHi else Muted)
+                    }
+                }
+            }
+        }
+        if (mode == "custom_voice") {
+            Spacer(Modifier.height(12.dp))
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text("预设音色（九种）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                Speakers.ALL.chunked(3).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { sp ->
+                            Box(Modifier.weight(1f).padding(3.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (speaker == sp.id) BlueLo else MaterialTheme.colorScheme.background)
+                                .clickable { speaker = sp.id }.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(sp.cn, fontSize = 12.sp,
+                                    color = if (speaker == sp.id) BlueHi else Muted, maxLines = 1)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                    Spacer(Modifier.height(4.dp))
+                }
+            }
+        }
+        if (mode == "voice_design") {
+            Spacer(Modifier.height(12.dp))
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text("描述预设（点一条，长文才进模型）", fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                DescPresets.ALL.chunked(2).forEach { row ->
+                    Row(Modifier.fillMaxWidth()) {
+                        row.forEach { d ->
+                            Box(Modifier.weight(1f).padding(3.dp).clip(RoundedCornerShape(12.dp))
+                                .background(if (preset == d.id) BlueLo else MaterialTheme.colorScheme.background)
+                                .clickable { preset = d.id }.padding(vertical = 10.dp),
+                                contentAlignment = Alignment.Center) {
+                                Text(d.short, fontSize = 12.sp,
+                                    color = if (preset == d.id) BlueHi else Muted, maxLines = 1)
+                            }
+                        }
+                        repeat(2 - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
-            Text("描述想要的音色 / 风格指令", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            Text("附加语气（不冲淡身份层）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(8.dp))
-            Box(
-                Modifier.fillMaxWidth().height(48.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(MaterialTheme.colorScheme.background)
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                BasicTextField(
-                    value = desc, onValueChange = { desc = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    textStyle = TextStyle(fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurface),
-                    decorationBox = { inner ->
-                        if (desc.isEmpty()) Text("留空就用中性声", fontSize = 13.sp, color = Muted)
-                        inner()
-                    }
-                )
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart) {
+                BasicTextField(value = desc, onValueChange = { desc = it }, modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { inner -> if (desc.isEmpty()) Text("留空就用中性声", fontSize = 13.sp, color = Muted); inner() })
             }
-            Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        SoftCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                SmallPill("试听") {
-                    repo.addTask("风雪山神庙那一日，雪下得正紧。", state.scope)
-                    onToast("已加入试听任务，队列开始合成")
+                Text("采样链（9 项）", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
+                    .clickable { editing = !editing }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                    Text(if (editing) "收起编辑" else "编辑", fontSize = 11.sp, color = BlueHi)
                 }
-                Spacer(Modifier.width(8.dp))
-                SmallPill("保存设置") {
-                    repo.setParams(p.copy(lang = lang, instruct = desc))
-                    onToast("采样参数已保存")
+            }
+            Spacer(Modifier.height(8.dp))
+            SamplingPresets.ALL.forEach { sp ->
+                Row(Modifier.fillMaxWidth().clickable { repo.setParams(sp.p); onToast("已套用「${sp.name}」") }
+                    .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(sp.name, fontSize = 12.sp, color = BlueHi, modifier = Modifier.width(78.dp))
+                    Text(sp.why, fontSize = 10.sp, color = Muted, maxLines = 1)
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            ParamCatalog.ALL.forEachIndexed { i, sp ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(sp.label, fontSize = 11.sp, color = Muted, modifier = Modifier.width(96.dp))
+                    if (editing) {
+                        Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                            .background(MaterialTheme.colorScheme.background).padding(horizontal = 8.dp, vertical = 3.dp)) {
+                            BasicTextField(value = drafts[i], onValueChange = { drafts[i] = it },
+                                textStyle = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface),
+                                modifier = Modifier.fillMaxWidth())
+                        }
+                    } else Text(ParamCatalog.read(p, sp.key), fontSize = 11.sp,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                }
+            }
+            if (editing) {
+                Spacer(Modifier.height(8.dp))
+                SmallPill("保存这 9 项") {
+                    var q = p
+                    ParamCatalog.ALL.forEachIndexed { i, sp ->
+                        q = ParamCatalog.withValue(q, sp.key, drafts[i]) ?: run {
+                            onToast("${sp.label} 填的不是 ${sp.min}~${sp.max} 的数"); return@SmallPill
+                        }
+                    }
+                    repo.setParams(q); editing = false; onToast("采样参数已保存")
                 }
             }
         }
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
-            Text("上游采样链（generation_config.json）", fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
-            Spacer(Modifier.height(6.dp))
-            listOf(
-                "温度" to p.temperature.toString(), "重复惩罚" to p.repetitionPenalty.toString(),
-                "top_k" to p.topK.toString(), "top_p" to p.topP.toString(),
-                "最大帧" to p.maxNewTokens.toString(), "种子" to p.seed.toString(),
-                "子温度" to p.subTemperature.toString(), "子 top_k" to p.subTopK.toString(),
-                "子 top_p" to p.subTopP.toString(),
-            ).forEach { (name, value) ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 11.sp, color = Muted, modifier = Modifier.width(78.dp))
-                    Text(value, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface)
+            ToggleRow("拟声表达（哭/笑/叹/咳自动带语气）", state.nonVerbal) { repo.setNonVerbal(it) }
+            ToggleRow("站点噪声整行过滤（不改正文字）", state.siteNoise) { repo.setSiteNoise(it) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("段间静音", fontSize = 12.sp, color = Muted, modifier = Modifier.width(96.dp))
+                listOf(0, 300, 600).forEach { v ->
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.gapMs == v) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setGapMs(v) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("${v}ms", fontSize = 11.sp, color = if (state.gapMs == v) BlueHi else Muted)
+                    }
                 }
             }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("失败重做", fontSize = 12.sp, color = Muted, modifier = Modifier.width(96.dp))
+                listOf(0, 1, 2).forEach { v ->
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.gateRetries == v) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setGateRetries(v) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text("$v 次", fontSize = 11.sp, color = if (state.gateRetries == v) BlueHi else Muted)
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row {
+            SmallPill("试听一句") {
+                repo.addTask("风雪山神庙那一日，雪下得正紧。", state.scope)
+                onToast("已加入试听任务")
+            }
+            Spacer(Modifier.width(8.dp))
+            SmallPill("保存调音台") {
+                repo.setVoiceMode(mode); repo.setSpeaker(speaker); repo.setPreset(preset)
+                repo.setExtraInstruct(desc); repo.setParams(p.copy(lang = lang))
+                onToast("音色与参数已保存，新任务立即生效")
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToggleRow(label: String, on: Boolean, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!on) }.padding(vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(label, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Box(Modifier.width(38.dp).height(22.dp).clip(CircleShape)
+            .background(if (on) Blue else Hair), contentAlignment = Alignment.CenterEnd) {
+            Box(Modifier.size(18.dp).clip(CircleShape).background(Color.White)
+                .offset(x = if (on) (-2).dp else (-18).dp))
         }
     }
 }
@@ -667,23 +811,16 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit) {
 fun TaskSection(d: NbDerive, onToast: (String) -> Unit, modifier: Modifier = Modifier) {
     var facet by remember { mutableStateOf(0) }
     Column(modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf("全部 ${d.countAll}", "合成中 ${d.countDoing}", "已完成 ${d.countDone}")
                 .forEachIndexed { i, label ->
                     val on = i == facet
-                    Box(
-                        Modifier.clip(RoundedCornerShape(18.dp))
-                            .background(if (on) BlueLo else MaterialTheme.colorScheme.surface)
-                            .border(0.5.dp, if (on) Blue else Hair, RoundedCornerShape(18.dp))
-                            .clickable { facet = i }
-                            .padding(horizontal = 14.dp, vertical = 9.dp)
-                    ) {
-                        Text(label, fontSize = 12.sp,
-                            color = if (on) BlueHi else Muted,
-                            fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal)
+                    Box(Modifier.clip(RoundedCornerShape(18.dp))
+                        .background(if (on) BlueLo else MaterialTheme.colorScheme.surface)
+                        .border(0.5.dp, if (on) Blue else Hair, RoundedCornerShape(18.dp))
+                        .clickable { facet = i }.padding(horizontal = 14.dp, vertical = 9.dp)) {
+                        Text(label, fontSize = 12.sp, color = if (on) BlueHi else Muted)
                     }
                 }
         }
@@ -704,65 +841,205 @@ fun TaskSection(d: NbDerive, onToast: (String) -> Unit, modifier: Modifier = Mod
     }
 }
 
-/** ④ 更多页：模型导入 / 连接配置 / 日志 / 关于，全部真接。 */
+/** ④ 更多页：模型 / 连接 / 网关 / 中继 / 请求归档 / 播放 / 设置 / 软件，全部真接。 */
 @Composable
 fun MorePage(
     repo: NbRepository,
     onToast: (String) -> Unit,
     onImportModel: () -> Unit,
     onExportLog: () -> Unit,
+    onCopy: (String) -> Unit,
+    onPickExportTree: () -> Unit,
+    onExportAudio: () -> Unit,
+    onCheckUpdate: () -> Unit,
+    onImportVoiceRef: () -> Unit,
+    onOpenLog: () -> Unit,
+    onOpenAbout: () -> Unit,
+    onPullRelay: () -> Unit,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val state by repo.state.collectAsState()
-    val ms = ModelStore.status(ctx)
+    val ms = ModelStore.status(ctx, state.voiceMode)
     var remoteUrl by remember { mutableStateOf(state.remote.url) }
+    var remoteToken by remember { mutableStateOf(state.remote.token) }
     var lanUrl by remember { mutableStateOf(state.lan.url) }
-    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
-        Text("模型 · 上游 qwentts.cpp", fontSize = 12.sp, color = Muted,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp))
+    var relayRepo by remember { mutableStateOf(state.relayRepo) }
+    var relayToken by remember { mutableStateOf(state.relayToken) }
+    var archiveAll by remember { mutableStateOf(false) }
+    var archiveTab by remember { mutableStateOf(RequestArchive.GATEWAY) }
+    val gw = if (archiveAll) RequestArchive.list(ctx, archiveTab, 100) else RequestArchive.list(ctx, archiveTab, 10)
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+        .padding(horizontal = 16.dp).padding(bottom = 96.dp)) {
+        Spacer(Modifier.height(12.dp))
+        Text("更多", fontSize = 20.sp, fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface)
+        GroupLabel("模型 · 上游 qwentts.cpp")
         SoftCard(Modifier.fillMaxWidth()) {
-            Text(if (ms.ready) "四份 GGUF 已齐备" else "缺：" + ms.missing.joinToString("、"),
+            Text(if (ms.ready) "当前模式权重已齐备" else "缺：" + ms.missing.joinToString("、"),
                 fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
             Text(if (NativeTts.available) NativeTts.version else "引擎 .so 未随包编译（本地合成不可用）",
                 fontSize = 11.sp, color = Muted)
             Spacer(Modifier.height(10.dp))
-            SmallPill("导入模型文件（GGUF）") { onImportModel() }
+            Row {
+                SmallPill("导入模型文件（GGUF）") { onImportModel() }
+                Spacer(Modifier.width(8.dp))
+                SmallPill("复制 4 个地址") { onCopy(ModelLinks.all(true)); onToast("四条地址已复制，粘进下载器就是四行") }
+                Spacer(Modifier.width(8.dp))
+                SmallPill("备用 4 个") { onCopy(ModelLinks.all(false)); onToast("原仓地址已复制") }
+            }
+            if (state.voiceMode == "base") {
+                Spacer(Modifier.height(8.dp))
+                SmallPill(if (state.voiceRef.isBlank()) "导入参考音频（WAV）" else "重选参考音频") { onImportVoiceRef() }
+            }
         }
-        Text("连接", fontSize = 12.sp, color = Muted,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp))
+        GroupLabel("连接")
         SoftCard(Modifier.fillMaxWidth()) {
-            Text("远端请求 · HTTP 地址", fontSize = 11.sp, color = Muted)
-            BasicTextField(value = remoteUrl, onValueChange = { remoteUrl = it },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface))
-            Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
-            Text("局域网请求 · HTTP 地址", fontSize = 11.sp, color = Muted,
-                modifier = Modifier.padding(top = 8.dp))
-            BasicTextField(value = lanUrl, onValueChange = { lanUrl = it },
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface))
+            FieldLine("远端请求 · HTTP 地址", remoteUrl) { remoteUrl = it }
+            FieldLine("远端 Token（可空）", remoteToken) { remoteToken = it }
+            FieldLine("局域网请求 · HTTP 地址", lanUrl) { lanUrl = it }
             Spacer(Modifier.height(6.dp))
             SmallPill("保存地址") {
-                repo.setRemote(state.remote.copy(url = remoteUrl.trim()))
+                repo.setRemote(state.remote.copy(url = remoteUrl.trim(), token = remoteToken.trim()))
                 repo.setLan(state.lan.copy(url = lanUrl.trim()))
                 onToast("地址已保存")
             }
         }
-        Text("软件", fontSize = 12.sp, color = Muted,
-            modifier = Modifier.padding(start = 4.dp, top = 12.dp, bottom = 6.dp))
+        GroupLabel("本机网关（默认关，开了才监听）")
         SoftCard(Modifier.fillMaxWidth()) {
-            listOf("运行日志（脱敏）" to onExportLog, "关于念白" to {
-                onToast("念白 0.2.0 · Qwen3-TTS 1.7B")
-            }).forEachIndexed { i, (name, action) ->
-                if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
-                Row(Modifier.fillMaxWidth().height(46.dp).clickable { action() },
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text(name, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.weight(1f))
-                    Text("›", fontSize = 15.sp, color = Muted)
+            ToggleRow("允许局域网/本机 POST /speak 建任务", state.gatewayEnabled) { repo.setGatewayEnabled(it) }
+            Text(if (state.gatewayEnabled) "本机地址 http://127.0.0.1:${state.gatewayPort}/speak"
+                else "关着；不用申请权限，也不占端口", fontSize = 11.sp, color = Muted)
+            Spacer(Modifier.height(6.dp))
+            Row {
+                SmallPill("复制地址") { onCopy("http://127.0.0.1:${state.gatewayPort}/speak") }
+                Spacer(Modifier.width(8.dp))
+                SmallPill("端口 +1") { repo.setGatewayPort((state.gatewayPort + 1).coerceIn(1024, 65535)) }
+            }
+        }
+        GroupLabel("跨网中继（GitHub 私有仓）")
+        SoftCard(Modifier.fillMaxWidth()) {
+            FieldLine("仓库 owner/repo", relayRepo) { relayRepo = it }
+            FieldLine("Token（不进日志）", relayToken) { relayToken = it }
+            Spacer(Modifier.height(6.dp))
+            SmallPill("保存中继配置") { repo.setRelay(relayRepo.trim(), relayToken.trim()); onToast("已保存") }
+        }
+        GroupLabel("请求文本留存（只留文字，不留音频）")
+        SoftCard(Modifier.fillMaxWidth()) {
+            Row {
+                Box(Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (archiveTab == RequestArchive.GATEWAY) BlueLo else MaterialTheme.colorScheme.background)
+                    .clickable { archiveTab = RequestArchive.GATEWAY }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("网关", fontSize = 11.sp, color = if (archiveTab == RequestArchive.GATEWAY) BlueHi else Muted)
+                }
+                Spacer(Modifier.width(8.dp))
+                Box(Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (archiveTab == RequestArchive.RELAY) BlueLo else MaterialTheme.colorScheme.background)
+                    .clickable { archiveTab = RequestArchive.RELAY }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("中继", fontSize = 11.sp, color = if (archiveTab == RequestArchive.RELAY) BlueHi else Muted)
+                }
+                Spacer(Modifier.weight(1f))
+                SmallPill(if (archiveAll) "只留 10 条" else "展开 100 条") { archiveAll = !archiveAll }
+            }
+            Spacer(Modifier.height(8.dp))
+            if (gw.isEmpty()) Text("这一列还没有请求", fontSize = 12.sp, color = Muted)
+            else gw.forEach { e ->
+                Row(Modifier.fillMaxWidth().clickable { onCopy(e.text) }.padding(vertical = 6.dp)) {
+                    Text(e.text.take(28).replace('\n', ' '), fontSize = 12.sp,
+                        color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
+                    Text("${e.text.length} 字", fontSize = 10.sp, color = Muted)
+                }
+            }
+            if (gw.isNotEmpty()) {
+                Spacer(Modifier.height(6.dp))
+                SmallPill("清空这一列") { RequestArchive.clear(ctx, archiveTab); onToast("已清空") }
+            }
+        }
+        GroupLabel("播放")
+        SoftCard(Modifier.fillMaxWidth()) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("播放模式", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf("顺序", "随机", "循环").forEachIndexed { i, n ->
+                    Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.playMode == i) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setPlayMode(i) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                        Text(n, fontSize = 11.sp, color = if (state.playMode == i) BlueHi else Muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("倍速", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
+                    Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.speed == v) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setSpeed(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text("${v}×", fontSize = 11.sp, color = if (state.speed == v) BlueHi else Muted)
+                    }
                 }
             }
         }
+        GroupLabel("运行与外观")
+        SoftCard(Modifier.fillMaxWidth()) {
+            ToggleRow("低电保护（<20% 只拦本地电子书制作）", state.lowBatteryGuard) { repo.setLowBatteryGuard(it) }
+            ToggleRow("冷启动自动续跑没做完的块", state.autoResume) { repo.setAutoResume(it) }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("主题", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf("跟随系统", "浅色", "深色").forEachIndexed { i, n ->
+                    Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.theme == i) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setTheme(i) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text(n, fontSize = 11.sp, color = if (state.theme == i) BlueHi else Muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("字号", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf(0.9f, 1f, 1.15f, 1.3f).forEach { v ->
+                    Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.fontScale == v) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setFontScale(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text("${(v * 100).toInt()}%", fontSize = 11.sp, color = if (state.fontScale == v) BlueHi else Muted)
+                    }
+                }
+            }
+        }
+        GroupLabel("软件")
+        SoftCard(Modifier.fillMaxWidth()) {
+            MoreRow("运行日志（24h · 可筛选）") { onOpenLog() }
+            MoreRow("复制脱敏诊断摘要") { onCopy(EventLog.summary(ctx, "0.3.0")) }
+            MoreRow("导出完整日志") { onExportLog() }
+            MoreRow("选导出目录") { onPickExportTree() }
+            MoreRow("导出章成品到已选目录") { onExportAudio() }
+            MoreRow("拉取一次中继请求") { onPullRelay() }
+            MoreRow("检查更新（只读公开订阅）") { onCheckUpdate() }
+            MoreRow("关于念白") { onOpenAbout() }
+        }
+    }
+}
+
+@Composable
+private fun GroupLabel(t: String) {
+    Text(t, fontSize = 12.sp, color = Muted,
+        modifier = Modifier.padding(start = 4.dp, top = 14.dp, bottom = 6.dp))
+}
+@Composable
+private fun FieldLine(label: String, value: String, onValue: (String) -> Unit) {
+    Text(label, fontSize = 11.sp, color = Muted)
+    Box(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+        BasicTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
+            textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+            decorationBox = { inner -> if (value.isEmpty()) Text("留空", fontSize = 13.sp, color = Muted); inner() })
+    }
+    Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
+    Spacer(Modifier.height(6.dp))
+}
+@Composable
+private fun MoreRow(name: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().height(44.dp).clickable { onClick() },
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(name, fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+        Text("›", fontSize = 15.sp, color = Muted)
     }
 }

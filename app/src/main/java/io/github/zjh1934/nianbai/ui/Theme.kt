@@ -7,10 +7,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
@@ -27,23 +30,29 @@ val Hair = Color(0xFFE2E5EA)
 val Good = Color(0xFF0E9F6E)
 val Warn = Color(0xFFD97706)
 
+/** v0.3.0：主题三态（跟随系统 / 浅 / 深）与字号缩放都从 NbState 读，全 App 一处生效。 */
 @Composable
-fun NianBaiTheme(content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    MaterialTheme(
-        colorScheme = if (dark) {
-            darkColorScheme(
-                primary = Blue, background = PaperDark, surface = CardDark,
-                onSurface = InkDark, onBackground = InkDark
-            )
-        } else {
-            lightColorScheme(
-                primary = Blue, background = Paper, surface = Color.White,
-                onSurface = Ink, onBackground = Ink
-            )
-        },
-        content = content
-    )
+fun NianBaiTheme(theme: Int = 0, fontScale: Float = 1f, content: @Composable () -> Unit) {
+    val dark = when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
+    val base = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(base.density, base.fontScale * fontScale.coerceIn(0.8f, 1.5f))
+    ) {
+        MaterialTheme(
+            colorScheme = if (dark) {
+                darkColorScheme(
+                    primary = Blue, background = PaperDark, surface = CardDark,
+                    onSurface = InkDark, onBackground = InkDark
+                )
+            } else {
+                lightColorScheme(
+                    primary = Blue, background = Paper, surface = Color.White,
+                    onSurface = Ink, onBackground = Ink
+                )
+            },
+            content = content
+        )
+    }
 }
 
 /** 全部图标几何自绘：零图标库依赖，也不复制任何第三方素材。 */

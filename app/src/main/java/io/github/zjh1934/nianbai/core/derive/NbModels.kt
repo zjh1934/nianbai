@@ -11,6 +11,7 @@ data class Seg(
     val state: TaskState = TaskState.QUEUED,
     val wav: String? = null,
     val error: String? = null,
+    val attempts: Int = 0,
 )
 
 data class NbTask(
@@ -24,12 +25,16 @@ data class NbTask(
     val bookTitle: String? = null,
     val chapter: String? = null,
     val origin: String = "paste",
+    val mergedWav: String? = null,
 )
 
 data class BookEntry(val id: String, val title: String, val chapterCount: Int, val importedAt: Long)
-
 data class Endpoint(val url: String = "", val token: String = "")
 
+/**
+ * v0.3.0 · 单一真值：老听本分散在 Prefs / MixerDraft / PlayQueue / ListenState /
+ * RequestArchive / 四份 JSON 里的设置，这里收成一份 NbState，落盘仍只有一个 JSON。
+ */
 data class NbState(
     val tasks: List<NbTask> = emptyList(),
     val params: SynthParams = SynthParams(),
@@ -39,6 +44,27 @@ data class NbState(
     val activeBook: String = "",
     val remote: Endpoint = Endpoint(),
     val lan: Endpoint = Endpoint(),
+    val voiceMode: String = "voice_design",
+    val speaker: String = "",
+    val presetId: String = "",
+    val voiceRef: String = "",
+    val nonVerbal: Boolean = true,
+    val siteNoise: Boolean = true,
+    val gapMs: Int = 300,
+    val gateRetries: Int = 1,
+    val extraInstruct: String = "",
+    val playMode: Int = 0,          // 0 顺序 / 1 随机 / 2 循环
+    val speed: Float = 1f,
+    val lowBatteryGuard: Boolean = true,
+    val autoResume: Boolean = true,
+    val theme: Int = 0,             // 0 跟随系统 / 1 浅 / 2 深
+    val fontScale: Float = 1f,
+    val gatewayEnabled: Boolean = false,
+    val gatewayPort: Int = 8765,
+    val relayRepo: String = "",
+    val relayToken: String = "",
+    val updateAt: Long = 0L,
+    val updateVersion: String = "",
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */
@@ -48,6 +74,7 @@ data class NbDerive(
     val countAll: Int,
     val countDoing: Int,
     val countDone: Int,
+    val countFailed: Int,
     val active: NbTask?,
     val title: String,
     val subTitle: String,
@@ -58,10 +85,16 @@ data class NbDerive(
     val segStates: List<TaskState>,
     val stopped: Boolean,
     val engineReady: Boolean,
+    val activeBook: String,
+    val books: List<BookEntry>,
 )
 
 fun derive(state: NbState, engineReady: Boolean): NbDerive {
-    val scoped = state.tasks.filter { it.scope == state.scope }
+    // 切书即切作用域：左上角选中的书决定这一页展示哪些任务。
+    val scoped = state.tasks.filter { t ->
+        t.scope == state.scope &&
+            (state.scope != "电子书" || state.activeBook.isBlank() || t.bookTitle == state.activeBook)
+    }
     val doing = scoped.firstOrNull { t -> t.segs.any { it.state == TaskState.SYNTHESIZING } }
     val active = doing ?: scoped.firstOrNull { t -> t.segs.any { it.state == TaskState.QUEUED } }
         ?: scoped.firstOrNull()
@@ -71,7 +104,7 @@ fun derive(state: NbState, engineReady: Boolean): NbDerive {
     val isBook = state.scope == "电子书"
     val title = when {
         active == null -> if (isBook) "还没有导入的书" else "还没有任务"
-        isBook -> active.bookTitle ?: active.title
+        isBook -> active.bookTitle ?: state.activeBook.ifBlank { "还没有选书" }
         else -> active.fullText.trim().replace('\n', ' ').take(28)
     }
     val subTitle = if (isBook && active != null)
@@ -83,6 +116,7 @@ fun derive(state: NbState, engineReady: Boolean): NbDerive {
         countAll = scoped.size,
         countDoing = scoped.count { t -> t.segs.any { s -> s.state == TaskState.SYNTHESIZING } },
         countDone = scoped.count { t -> t.segs.isNotEmpty() && t.segs.all { s -> s.state == TaskState.DONE } },
+        countFailed = scoped.count { t -> t.segs.any { s -> s.state == TaskState.FAILED } },
         active = active,
         title = title,
         subTitle = subTitle,
@@ -93,5 +127,7 @@ fun derive(state: NbState, engineReady: Boolean): NbDerive {
         segStates = segs.map { it.state },
         stopped = state.stopped,
         engineReady = engineReady,
+        activeBook = state.activeBook,
+        books = state.books,
     )
 }
