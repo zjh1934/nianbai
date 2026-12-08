@@ -93,7 +93,7 @@ jobs:
           fi
           exit "$CODE"
 
-      - name: 单元测试 TextSplitter
+      - name: 单元测试（3 组 JVM）
         run: |
           set +e
           gradle testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/test.log
@@ -162,23 +162,23 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 声册 v${{ env.V }} · 长文本自动分段 / 权重状态 / 单测
+          name: 声册 v${{ env.V }} · 唯一真值单测 / 界面废话清零
           body: |
             ## 声册 v${{ env.V }}
 
             固定包名 `io.github.zjh1934.nianbai`、固定签名证书、仓库名、APK 文件名、订阅源 URL
-            一个都没动——直接覆盖 0.7.2，不用卸载，下载器订阅链接也不用换。
+            一个都没动——直接覆盖 0.7.3，不用卸载，下载器订阅链接也不用换。
 
             ### 本版改动
-            - **长文本不再被 1500 字挡回**：剪贴板朗读与本机网关按句读自动分成多条任务，
-              每条再切 40~50 字小块；网关不再回 413，返回 `parts` 段数
-            - **权重齐备状态显性**：调音台显示「权重齐全 / 缺 N 份权重 / 本地引擎未就绪」，
-              导入 GGUF 后立即刷新；更多页继续列出缺哪几份
-            - **更多页文案收口**：动作名收成纯动作，去掉括号说明与教程式 toast
-            - **首份 JVM 单测**：`TextSplitterTest` 覆盖句读边界、块首不落标点、
-              长文本分段不丢字、CRLF；CI 接 `testDebugUnitTest`
-            - **上一版核对完成**：0.7.2 的 Release 资产、订阅源指向、APK 内
-              `libqwen.so` + 3 个 `libggml*.so` 已实查
+            - **唯一真值层补单测**：`NbDeriveTest` 钉死老听本那几类「几处各算一份、数字对不上」——
+              预览卡分子分母/进度/状态格同源、段齐≠章完成、四个分面计数都在同一份 scoped 集合、
+              切书与作用域一起过滤、目录三态互斥、已有章成品即完成
+            - **短码与脱敏补单测**：`LogErrorsTest` 覆盖 qt_status / HTTP / 缺权重中文短码，
+              以及手机号、邮箱、Token 脱敏与 **13 位毫秒时间戳不被误报为手机号**
+            - **界面废话继续清零**：调音台 placeholder、选章页长解释、音频库拼章说明、
+              导出按钮括号、日志计数保留说明、悬浮球权限长提示、参考音频「请选」全部收成极简
+            - **0.7.3 发版核对完成**：main CI 全绿、Release 资产、订阅源指向 0.7.3、
+              APK 内 `libqwen.so` + 3 个 `libggml*.so` 实查
 
             ### 如实说
             四份 GGUF 权重仍由用户在「更多」里导入，不进 APK；引擎随包 ≠ 装好就能出声，

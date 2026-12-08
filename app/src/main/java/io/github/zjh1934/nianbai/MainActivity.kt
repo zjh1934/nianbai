@@ -192,7 +192,7 @@ private fun AppShell() {
                 try { ctx.startService(Intent(ctx, FloatingBallService::class.java)) } catch (_: Throwable) { }
             } else {
                 repo.setFloatingBall(false)
-                toast("悬浮球需要「显示在其他应用上层」权限，授权后再开")
+                toast("需要悬浮窗权限")
                 try {
                     overlayPerm.launch(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
                         Uri.parse("package:${ctx.packageName}")))
@@ -393,7 +393,7 @@ private fun AppShell() {
         if (uri == null) return@rememberLauncherForActivityResult
         try {
             val b = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
-            if (b.size < 44 || String(b, 0, 4, Charsets.US_ASCII) != "RIFF") { toast("请选一段未压缩 WAV"); return@rememberLauncherForActivityResult }
+            if (b.size < 44 || String(b, 0, 4, Charsets.US_ASCII) != "RIFF") { toast("需要未压缩 WAV"); return@rememberLauncherForActivityResult }
             val out = File(ctx.filesDir, "voice_ref.wav"); out.writeBytes(b)
             repo.setVoiceRef(out.absolutePath); toast("参考音频已导入")
         } catch (t: Throwable) { toast("导入失败：${t.javaClass.simpleName}") }

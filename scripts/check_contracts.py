@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 27' not in g:
-    errs.append('versionCode 未递增到 27')
+if 'versionCode = 28' not in g:
+    errs.append('versionCode 未递增到 28')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.3':
-    errs.append('版本号不是 0.7.3')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.4':
+    errs.append('版本号不是 0.7.4')
 
 # ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
 # 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
@@ -786,8 +786,26 @@ if 'gradle testDebugUnitTest' not in ci: errs.append('CI 没跑单测')
 for dead in ['运行日志中心（', '粘进下载器就是四行', '（空 = 不鉴权）',
              '引擎 .so 未随包编译', '最多 ${GatewayContract.MAX_CHARS} 字']:
     if dead in pages + gc + gs: errs.append('教程废话/旧引擎文案回潮 ' + dead)
+# ── 0.7.4：五类旧 bug 同源单测 / 短码脱敏单测 / 剩余废话清零 ──
+tests = root / 'app/src/test/java/io/github/zjh1934/nianbai'
+for f, anchors in [
+    ('NbDeriveTest.kt', ['previewNumbersAllComeFromTheSameActiveTask',
+                         'partialSegmentsNeverCountAsDoneTask', 'facetCountsStayWithinTheSameScopedSet',
+                         'scopeAndActiveBookFilterTogether', 'chapterMarksAreMutuallyExclusive']),
+    ('LogErrorsTest.kt', ['millisecondTimestampIsNotMistakenForPhone',
+                          'synthErrorsMapToShortChinese', 'shortHashIsStableAndEightChars']),
+]:
+    p = tests / f
+    if not p.is_file(): errs.append('缺单测 ' + f); continue
+    body = p.read_text(encoding='utf-8')
+    for a in anchors:
+        if a not in body: errs.append(f + ' 缺用例 ' + a)
+for dead in ['留空就用中性声', '只影响接下来做谁', '一章所有小块做完会自动拼成一个成品',
+             '导出全部成品（同名同大小跳过）', '24h 保留',
+             '悬浮球需要「显示在其他应用上层」权限', '请选一段未压缩 WAV']:
+    if dead in pages + main: errs.append('0.7.4 教程废话回潮 ' + dead)
 
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.3 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.4 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

@@ -835,7 +835,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                 contentAlignment = Alignment.CenterStart) {
                 BasicTextField(value = desc, onValueChange = { desc = it }, modifier = Modifier.fillMaxWidth(),
                     textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
-                    decorationBox = { inner -> if (desc.isEmpty()) Text("留空就用中性声", fontSize = 13.sp, color = Muted); inner() })
+                    decorationBox = { inner -> if (desc.isEmpty()) Text("中性声", fontSize = 13.sp, color = Muted); inner() })
             }
         }
         Spacer(Modifier.height(12.dp))
@@ -1614,7 +1614,7 @@ fun LogCenterPage(
             Column(Modifier.weight(1f)) {
                 Text("运行日志", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface)
-                Text("共 ${counts.total} 条 · 错误 ${counts.errors} · 警告 ${counts.warns} · 24h 保留",
+                Text("共 ${counts.total} 条 · 错误 ${counts.errors} · 警告 ${counts.warns}",
                     fontSize = 12.sp, color = Muted)
             }
             SmallPill("刷新") { EventLog.prune(ctx); refresh++ }
@@ -1764,9 +1764,6 @@ fun ChapterPickPage(
             }
             Text("${chapters.size} 章", fontSize = 12.sp, color = Muted)
         }
-        Spacer(Modifier.height(8.dp))
-        Text("只影响接下来做谁；已完成的块和原文都不动。留空 = 全部章。",
-            fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(chapters.size, key = { chapters[it].task.id }) { i ->
@@ -1875,12 +1872,11 @@ fun AudioLibraryPage(
                     Glyph(GlyphKind.FILE, Muted, 30.dp)
                     Spacer(Modifier.height(10.dp))
                     Text("还没有章成品", fontSize = 13.sp, color = Muted)
-                    Text("一章所有小块做完会自动拼成一个成品", fontSize = 12.sp, color = Muted)
                 }
             }
         }
         Spacer(Modifier.height(8.dp))
-        SmallPill("导出全部成品（同名同大小跳过）") { onExport() }
+        SmallPill("导出全部成品") { onExport() }
         Spacer(Modifier.height(24.dp))
     }
 }
