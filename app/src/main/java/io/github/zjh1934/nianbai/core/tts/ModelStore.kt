@@ -41,14 +41,17 @@ object ModelStore {
         } catch (t: Throwable) { false }
     }
 
-    fun import(ctx: Context, uri: Uri): File? = try {
-        val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBefore('?') ?: return null
-        val out = File(dir(ctx), name)
-        ctx.contentResolver.openInputStream(uri)?.use { input ->
-            out.outputStream().use { input.copyTo(it) }
-        } ?: return null
-        out.takeIf { looksGguf(it) } ?: run { out.delete(); null }
-    } catch (t: Throwable) { null }
+    fun import(ctx: Context, uri: Uri): File? {
+        return try {
+            val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBefore('?')
+                ?: return null
+            val out = File(dir(ctx), name)
+            ctx.contentResolver.openInputStream(uri)?.use { input ->
+                out.outputStream().use { input.copyTo(it) }
+            } ?: return null
+            out.takeIf { looksGguf(it) } ?: run { out.delete(); null }
+        } catch (t: Throwable) { null }
+    }
 
     fun sha256(f: File): String = try {
         val md = MessageDigest.getInstance("SHA-256")

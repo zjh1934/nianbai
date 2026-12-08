@@ -1,7 +1,6 @@
 package io.github.zjh1934.nianbai.core.derive
 
 import android.content.Context
-import io.github.zjh1934.nianbai.core.book.BookEntry
 import io.github.zjh1934.nianbai.core.book.TextSplitter
 import io.github.zjh1934.nianbai.core.tts.SynthParams
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -92,9 +91,10 @@ class NbRepository(private val ctx: Context) {
         } catch (t: Throwable) { }
     }
 
-    private fun load(): NbState = try {
+    private fun load(): NbState {
         if (!file.isFile) return NbState()
-        val r = JSONObject(file.readText())
+        return try {
+            val r = JSONObject(file.readText())
         val tasks = mutableListOf<NbTask>()
         val ta = r.optJSONArray("tasks") ?: JSONArray()
         for (i in 0 until ta.length()) {
@@ -119,8 +119,9 @@ class NbRepository(private val ctx: Context) {
             books.add(BookEntry(b.optString("id"), b.optString("title"), b.optInt("chapterCount"), b.optLong("importedAt")))
         }
         fun ep(k: String) = Endpoint(r.optJSONObject(k)?.optString("url") ?: "", r.optJSONObject(k)?.optString("token") ?: "")
-        NbState(tasks, SynthParams.fromJson(r.optJSONObject("params") ?: JSONObject()),
-            r.optString("scope", "输入朗读").ifBlank { "输入朗读" }, r.optBoolean("stopped", false),
-            books, r.optString("activeBook", ""), ep("remote"), ep("lan"))
-    } catch (t: Throwable) { NbState() }
+            NbState(tasks, SynthParams.fromJson(r.optJSONObject("params") ?: JSONObject()),
+                r.optString("scope", "输入朗读").ifBlank { "输入朗读" }, r.optBoolean("stopped", false),
+                books, r.optString("activeBook", ""), ep("remote"), ep("lan"))
+        } catch (t: Throwable) { NbState() }
+    }
 }

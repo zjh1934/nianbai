@@ -30,7 +30,7 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import io.github.zjh1934.nianbai.core.audio.WavPlayer
-import io.github.zjh1934.nianbai.core.book.BookEntry
+import io.github.zjh1934.nianbai.core.derive.BookEntry
 import io.github.zjh1934.nianbai.core.book.BookParser
 import io.github.zjh1934.nianbai.core.derive.NbRepository
 import io.github.zjh1934.nianbai.core.derive.derive
