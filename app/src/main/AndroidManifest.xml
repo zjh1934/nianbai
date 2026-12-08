@@ -1,13 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-    <!-- 空壳：合成 / 网络 / 前台服务均不接，权限为零。G-2 起按需添加并在规格里登记。 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- 远端请求 / 局域网请求：只向用户在「更多」里填的那个地址出站，零其他网络行为。 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:label="@string/app_name"
+        android:usesCleartextTraffic="true"
         android:supportsRtl="true"
         android:theme="@style/Theme.NianBai">
         <activity

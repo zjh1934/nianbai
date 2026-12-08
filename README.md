@@ -1,18 +1,15 @@
-# 念白
+# 念白 · NianBai
 
-把文字变成声音的离线听书软件。**以 Qwen3-TTS 为核心**，从空目录绿地重写。
+以 Qwen3-TTS 1.7B 为核心的本地朗读 Android App。固定包名 `io.github.zjh1934.nianbai`。
 
-- 名字：**念白**（戏曲里「把文字念成声音」那一段，贴 Qwen voice_design）
-- 固定包名：`io.github.zjh1934.nianbai`
-- 版本：`0.1.16`（新仓起点，不继承「听本」1.1.84）
-- Logo：「开卷成声」几何自绘，含 Android 12+ 自适应图标
-- 主题：蓝 `#3B82F6` + 冷中性底 `#F4F5F7`
-- 模型：`Serveurperso/Qwen3-TTS-GGUF` Q8_0，一份共用底座 + 三份模式主文件，权重用户自行导入、不进 APK
-- 界面骨架：4 Tab（首页 / 调音台 / 任务 / 更多）+ 右下独立加号；定义见 [`docs/界面骨架_v1.md`](docs/界面骨架_v1.md)
-
-> **v0.1.16 是界面空壳**：只定界面与交互，不接合成 / 网络 / 文件 / 模型 / 播放。所有按钮为占位提示。
-> 老「听本」仓库已冻结为**只读考古层**，停在 1.1.84、不再发版。本仓只取它的契约与业务真值，不搬代码。
-> **换包名 = 全新 App，不能覆盖安装老版本**；老数据迁移 zip 通道在 G-7。
+> **v0.2.0**：核心代码全部换成上游原码，功能链路补全。
+> - **上游**：`core/tts/upstream/qwentts.cpp/`（ServeurpersoCom/qwentts.cpp，MIT，`src/` 一行未改），
+>   备用纯 C 引擎 `gabriele-mastrapasqua/qwen3-tts` 核心 2.1 MB 也入库（NEON）。
+> - **不用**老听本 572 行 AI 改过的 JNI 胶水、不用 llama 文本模型；只留一层极薄 `qt_*` 转发。
+> - **功能**：句读切块 → 任务队列 → 本地 / 远端 / 局域网后端合成 → WAV → 播放，全部读 `derive()` 单一真值。
+> - **权重**：四份 GGUF 由用户在「更多」里导入 `filesDir/models/`，不进 APK；
+>   引擎 `libqwen.so` 由 `scripts/build_native.sh` 从仓内 vendor 源码交叉编译打进包。
+> - 详见 `core/tts/upstream/UPSTREAM.md`（含 commit、许可证、选型理由）。
 
 ## 构建
 

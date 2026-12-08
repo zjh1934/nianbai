@@ -42,6 +42,29 @@ jobs:
           test -s "$RUNNER_TEMP/nianbai.jks" || { echo "::error::keystore 解码为空"; exit 1; }
           echo "NIANBAI_KEYSTORE=$RUNNER_TEMP/nianbai.jks" >> "$GITHUB_ENV"
 
+      # 上游核心代码真编译进包：从仓内 vendor 的 qwentts.cpp 原样源码交叉编译 libqwen.so。
+      # 失败不阻断发版（CMake 会编译 ABI 桩），但状态会打印在 CI summary 里如实交代。
+      - name: 原生引擎缓存
+        id: ncache
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/jniLibs/arm64-v8a
+          key: nianbai-native-v1-${{ hashFiles('scripts/build_native.sh', 'core/tts/upstream/UPSTREAM.md') }}
+      - name: 交叉编译上游 qwentts.cpp 核心
+        if: steps.ncache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: bash scripts/build_native.sh
+      - name: 引擎状态（如实报告，不假装编进去了）
+        run: |
+          D=app/src/main/jniLibs/arm64-v8a
+          if [ -f "$D/libqwen.so" ]; then
+            echo "libqwen.so: $(stat -c%s "$D/libqwen.so") 字节（上游原码编译）"
+            echo "- 本地引擎：已编进包" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::warning::本包使用 ABI 桩，本地合成不可用；远端/局域网链路仍完整"
+            echo "- 本地引擎：未编进包（ABI 桩）" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: 契约自检
         run: python3 scripts/check_contracts.py
 
@@ -107,25 +130,30 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 念白 v${{ env.V }} · 固定卡片与下半部吸附
+          name: 念白 v${{ env.V }} · 上游 Qwen3-TTS 核心与功能链路
           body: |
-            ## 念白 v0.1.16 · 卡片固定 / 下半部吸附 / 左滑动效 / 到底阴影
+            ## 念白 v0.2.0 · 上游 Qwen3-TTS 1.7B 核心 + 功能链路
 
-            按 13:58 真机截图改四处：
+            ### 核心代码全部来自上游，不用听本 AI 改过的那套
+            - `core/tts/upstream/qwentts.cpp/`：ServeurpersoCom/qwentts.cpp（MIT）`src/` 原样副本，
+              含 Talker LM / Code Predictor MTP / 12Hz codec，一行未改；
+              备用纯 C 引擎 `gabriele-mastrapasqua/qwen3-tts` 核心 2.1 MB 也入库（NEON 内核）。
+            - JNI 只有 `nianbai_jni.cpp` 一层极薄转发 `qt_init / qt_synthesize / qt_free`，
+              **不含**老听本 572 行胶水、不含 llama 文本模型。
+            - `scripts/build_native.sh` 从仓内 vendor 源码用 NDK 交叉编译 `libqwen.so` 打进包；
+              失败时 CMake 编 ABI 桩（App 不崩、明确显示「本地引擎未编译」）。
+            - 权重四份 GGUF 仍由用户在「更多 → 导入模型文件」自行导入，不进 APK。
 
-            ### 1. 上半卡片固定，不再全局跟手
-            旧的「整页 LazyColumn + 大卡视差淡出 + 塌缩细条 + pin 吸顶」整套删除。卡片移出滚动容器、固定在上半部，**手放在卡片上扒只滚卡片内部的音频方块**（`gridScroll`），卡片本身、下半部、整页都不动。
+            ### 功能补全（空壳提示全部清干净）
+            - 短按 + 输入 / 一键粘贴 / 长按扇形粘贴或导入电子书 → 真建任务
+            - 句读优先切块（40~50 字上限）→ 单协程串行队列 → 本地 / 远端 / 局域网三后端
+            - 任务状态机（排队 / 合成中 / 完成 / 失败）+ JSON 持久化，重启续跑
+            - 首页实时预览卡、三分面、任务行、播放器全部读同一份 `derive()`
+            - 横滑播放 / 复制正文 / 删除任务真接；右上角停止 ⇄ 继续真暂停队列
+            - txt / epub 导入按章建任务；WAV 队列播放；运行日志脱敏导出
 
-            ### 2. 下半部才向上吸附
-            从下半部往上扒 → 下半部 `lift` 0→1 上推 20dp 贴紧卡片底边，松手用 `TbMotion.page`(420/1.0 临界阻尼) **二元吸附**，绝不停中间态；到端点后竖向滚动交还给任务列表自己滚。分面是下半部自己的常驻头，吸顶实底按 lift 渐入。
-
-            ### 3. 左滑动效补齐
-            两侧改用同一个 `revealProgress(x, full, index, count)`：按**该侧总露出宽度**归一化，多块错峰 0.18 依次长出。0.1.13 用 `|x| / 单块宽` 算，右滑一块 68dp 渐进明显、左滑两块 56dp 刚过 56dp 就全满 → 看着像「动效没做进」。另撤掉 `change.isConsumed` 直接 break，避免左滑被父级竖向滚动抢走。
-
-            ### 4. 扒到底阴影消失
-            卡片底部 22dp 渐隐改成按剩余滚动量逐像素淡出：`alpha = remain / 22dp`，**滚到底 alpha=0 阴影彻底消失**，最后一排音频方块完整露出，不再被半透明盖一截。
-
-            v0.1.15 书名归切换来源、v0.1.14 左右贴屏、v0.1.13 分面对齐、v0.1.12 三分面，全部保留。固定签名，直接覆盖 0.1.15。仍是界面空壳。
+            v0.1.16 固定卡片与下半部吸附、v0.1.15 书名归切换来源、左右贴屏对齐、
+            弹簧上滑手感、四 Tab、固定包名与签名，全部保留。直接覆盖 0.1.16。
           files: nianbai-v${{ env.V }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

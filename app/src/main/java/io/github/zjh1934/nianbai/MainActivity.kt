@@ -1,11 +1,14 @@
 package io.github.zjh1934.nianbai
 
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,6 +16,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -22,6 +28,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
+import io.github.zjh1934.nianbai.core.audio.WavPlayer
+import io.github.zjh1934.nianbai.core.book.BookEntry
+import io.github.zjh1934.nianbai.core.book.BookParser
+import io.github.zjh1934.nianbai.core.derive.NbRepository
+import io.github.zjh1934.nianbai.core.derive.derive
+import io.github.zjh1934.nianbai.core.diag.EventLog
+import io.github.zjh1934.nianbai.core.tts.ModelStore
+import io.github.zjh1934.nianbai.core.tts.NativeTts
+import io.github.zjh1934.nianbai.core.tts.SynthRunner
 import io.github.zjh1934.nianbai.ui.AppTopBar
 import io.github.zjh1934.nianbai.ui.BottomChrome
 import io.github.zjh1934.nianbai.ui.BrowseOverlay
@@ -34,57 +50,47 @@ import io.github.zjh1934.nianbai.ui.OrbFanLayer
 import io.github.zjh1934.nianbai.ui.PlayerPage
 import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
 import io.github.zjh1934.nianbai.ui.rememberOrbState
+import java.io.File
+import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Android 15（API 35）起 targetSdk 35 强制 edge-to-edge；显式调用做向后兼容，
-        // 让系统栏透明、图标颜色按深浅主题自适应（官方迁移 Step 2）。
         enableEdgeToEdge()
         setContent { NianBaiTheme { AppShell() } }
     }
 }
 
 /**
- * 空壳 v0.1.1 —— 只定界面与交互，不接合成 / 网络 / 文件 / 模型。
- *
- * 4 Tab：首页 / 调音台 / 播放器 / 更多；右下角独立加号（与坞是兄弟）。
- * 加号短按 → 底部输入 Sheet；长按 380ms → 扇形两项（上＝粘贴去合成，下＝浏览文件导入）。
- * 左上角是下载器同款「主机胶囊」→ 底部 Sheet「切换来源」，切了来源首页下半的任务列表跟着换；
- * 右上角常驻「停止 ⇄ 继续」（不是播放器），播放器是第 3 个 Tab 整页铺开。
- *
- * 系统栏：根 Box 背景铺满（画到系统栏后面，符合 edge-to-edge 设计），
- * 交互内容用 statusBarsPadding / navigationBarsPadding / safeDrawing 避开状态栏、
- * 三键导航、手势条与刘海；键盘用 imePadding 顶起输入框。不双重 padding。
+ * v0.2.0：界面骨架不动，功能链路全接真值。
+ * 上游 qwentts.cpp 原样源码编译的 libqwen.so（有则打进包）+ 极薄 JNI；
+ * 文本 → 句读切块 → 任务队列 → 本地/远端/局域网后端合成 → WAV → 播放。
  */
 @Composable
 private fun AppShell() {
     val ctx = LocalContext.current
     val clipboard = LocalClipboardManager.current
     val orb = rememberOrbState()
+    val repo = remember { NbRepository(ctx) }
+    val runner = remember { SynthRunner(ctx, repo) }
+    val player = remember { WavPlayer(ctx) }
+    val state by repo.state.collectAsState()
+    val d = derive(state, NativeTts.available)
 
     var tab by rememberSaveable { mutableStateOf(0) }
-    // 老版本存档里可能还留着已下线的来源名；归一化到当前列表首项，避免出现「一个都没选中」。
-    var scopeRaw by rememberSaveable { mutableStateOf("输入朗读") }
-    // 单一互斥状态：任何时刻最多一个覆盖层（"" | scope | compose | browse）。
-    // 旧版五个 bool 各自为政，短按后立刻长按会叠出两层 scrim。
     var overlay by rememberSaveable { mutableStateOf("") }
-    var stopped by rememberSaveable { mutableStateOf(false) }
 
-    fun toast(msg: String) {
-        Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show()
-    }
+    fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
 
     val scopes = listOf("输入朗读", "电子书", "远端请求", "局域网请求")
-    val scope = if (scopeRaw in scopes) scopeRaw else scopes.first()
+    val scope = if (state.scope in scopes) state.scope else scopes.first()
 
-    // 打开任何覆盖层前先把扇形与其余层收掉，保证 z 序里只有一个。
+    LaunchedEffect(Unit) { runner.start(); EventLog.log(ctx, "APP_START", "engine=${NativeTts.available}") }
+    DisposableEffect(Unit) { onDispose { runner.stop(); player.stop() } }
+
     fun showOverlay(kind: String) {
-        orb.fanOpen = false
-        orb.hotIndex = -1
-        overlay = kind
+        orb.fanOpen = false; orb.hotIndex = -1; overlay = kind
     }
-    // 返回：先收当前覆盖层 → 扇形 → 回首页。
     BackHandler(enabled = overlay.isNotEmpty() || orb.fanOpen || tab != 0) {
         when {
             overlay.isNotEmpty() -> overlay = ""
@@ -95,71 +101,119 @@ private fun AppShell() {
 
     fun pasteDirect() {
         val got = clipboard.getText()?.text.orEmpty()
-        if (got.isBlank()) {
-            toast("剪贴板里没有文字")
-        } else {
-            toast("已拿到 ${got.length} 字 · 空壳：合成在 G-2 接入")
-        }
+        if (got.isBlank()) { toast("剪贴板里没有文字"); return }
+        repo.addTask(got, scope)
+        EventLog.log(ctx, "PASTE_TASK", "chars=${got.length}")
+        toast("已按句读切成任务，队列开始合成")
+    }
+
+    // 系统文件选择器：导入电子书（txt / epub），按章建任务。
+    val pickBook = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        try {
+            val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return@rememberLauncherForActivityResult
+            val name = uri.lastPathSegment?.substringAfterLast('/') ?: "未命名"
+            val book = if (name.endsWith(".epub", true)) BookParser.parseEpub(name, bytes)
+                       else BookParser.parseTxt(name, bytes)
+            repo.addBook(BookEntry(UUID.randomUUID().toString(), book.title, book.chapters.size, System.currentTimeMillis()))
+            book.chapters.forEach { ch ->
+                repo.addTask(ch.text, "电子书", bookTitle = book.title, chapter = ch.title, origin = "book")
+            }
+            EventLog.log(ctx, "BOOK_IMPORT", "chapters=${book.chapters.size}")
+            toast("《${book.title}》已导入 ${book.chapters.size} 章，按章建好任务")
+        } catch (t: Throwable) { toast("导入失败：${t.javaClass.simpleName}") }
+    }
+    // 导入上游 GGUF 权重（不进 APK，由用户自行提供）。
+    val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        val f = ModelStore.import(ctx, uri)
+        toast(if (f != null) "已导入 ${f.name}" else "不是有效的 GGUF 文件")
+        EventLog.log(ctx, "MODEL_IMPORT", "ok=${f != null}")
     }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        // 官方 Step 3：主内容整体用 safeDrawing（systemBars + displayCutout +
-        // systemGestures + ime），一次性避开状态栏、三键导航、手势条、刘海；
-        // 背景仍在根 Box 铺满整屏画到系统栏后面，不双重 padding。
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
-        Column(Modifier.fillMaxSize()) {
-            AppTopBar(
-                scope = scope,
-                onScopeClick = { showOverlay("scope") },
-                stopped = stopped,
-                onToggleStop = {
-                    stopped = !stopped
-                    toast(if (stopped) "已停止 · 空壳：G-3 接真实暂停" else "继续 · 空壳：G-3 接真实续跑")
-                }
-            )
-            Box(Modifier.weight(1f).fillMaxSize()) {
-                when (tab) {
-                    0 -> HomePage(scope = scope, onToast = { toast(it) })
-                    1 -> MixerPage(onToast = { toast(it) })
-                    2 -> PlayerPage(onToast = { toast(it) })
-                    else -> MorePage(onToast = { toast(it) })
+            Column(Modifier.fillMaxSize()) {
+                AppTopBar(
+                    scope = scope,
+                    onScopeClick = { showOverlay("scope") },
+                    stopped = state.stopped,
+                    onToggleStop = {
+                        val next = !state.stopped
+                        repo.setStopped(next)
+                        if (next) runner.cancelCurrent()
+                        EventLog.log(ctx, "STOP_TOGGLE", "stopped=$next")
+                        toast(if (next) "已停止 · 当前块收尾后停" else "继续 · 队列接着合成")
+                    }
+                )
+                Box(Modifier.weight(1f).fillMaxSize()) {
+                    when (tab) {
+                        0 -> HomePage(
+                            scope = scope, d = d,
+                            onToast = { toast(it) },
+                            onPlay = { t -> player.play(t.segs.mapNotNull { it.wav }); toast("开始播放 ${t.title}") },
+                            onCopy = { t -> clipboard.setText(AnnotatedString(t.fullText)); toast("正文已复制") },
+                            onDelete = { t -> repo.removeTask(t.id); toast("任务已移出队列") },
+                        )
+                        1 -> MixerPage(repo = repo, onToast = { toast(it) })
+                        2 -> PlayerPage(
+                            d = d,
+                            onPlay = { player.play(d.tasks.flatMap { t -> t.segs.mapNotNull { it.wav } }) },
+                            onPause = { player.pause() },
+                            onStop = { player.stop() },
+                            onToast = { toast(it) },
+                        )
+                        else -> MorePage(
+                            repo = repo,
+                            onToast = { toast(it) },
+                            onImportModel = { pickModel.launch(arrayOf("*/*")) },
+                            onExportLog = {
+                                val f = File(ctx.getExternalFilesDir(null), "nianbai.log")
+                                f.writeText(EventLog.text(ctx))
+                                toast("日志已导出到 ${f.absolutePath}")
+                            },
+                        )
+                    }
                 }
             }
+            BottomChrome(
+                tab = tab,
+                onTab = { tab = it },
+                orb = orb,
+                onOrbClick = { showOverlay("compose") },
+                onOrbAction = { idx ->
+                    when (idx) {
+                        0 -> showOverlay("browse")
+                        else -> pasteDirect()
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
 
-        BottomChrome(
-            tab = tab,
-            onTab = { tab = it },
-            orb = orb,
-            onOrbClick = { showOverlay("compose") },
-            onOrbAction = { idx ->
-                when (idx) {
-                    0 -> showOverlay("browse")      // 下面：浏览文件 · 导入电子书
-                    else -> pasteDirect()           // 上面：粘贴去合成
-                }
-            },
-            modifier = Modifier.align(Alignment.BottomCenter)
-        )
-        } // /safeDrawing 内容容器
-
-        // 覆盖层在 safeDrawing 容器之外（最上层），各自处理系统栏内边距。
         OrbFanLayer(orb, Modifier.fillMaxSize())
         ScopeSwitchSheet(
             open = overlay == "scope",
             scope = scope,
             scopes = scopes,
-            onScope = { scopeRaw = it },
+            onScope = { repo.setScope(it) },
             onClose = { overlay = "" }
         )
         ComposeSheet(
             open = overlay == "compose",
             onClose = { overlay = "" },
-            onToast = { toast(it) }
+            onToast = { toast(it) },
+            onSubmit = { text ->
+                repo.addTask(text, scope)
+                EventLog.log(ctx, "COMPOSE_TASK", "chars=${text.length}")
+                toast("已按句读切成任务，队列开始合成")
+            }
         )
         BrowseOverlay(
             open = overlay == "browse",
             onClose = { overlay = "" },
-            onToast = { toast(it) }
+            onToast = { toast(it) },
+            onPick = { pickBook.launch(arrayOf("text/plain", "application/epub+zip", "*/*")) }
         )
     }
 }

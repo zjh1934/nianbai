@@ -27,7 +27,7 @@ android {
         applicationId = appId
         minSdk = 26
         targetSdk = 35
-        versionCode = 17
+        versionCode = 18
         versionName = appVersion
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -50,6 +50,14 @@ android {
         release {
             isMinifyEnabled = false
             if (signReady) signingConfig = signingConfigs.getByName("nianbai")
+        }
+    }
+    // JNI 桥（极薄转发上游 qt_* C ABI）由 Gradle 增量编译；
+    // libqwen.so 由 scripts/build_native.sh 从仓内 vendor 的上游源码交叉编译。
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
         }
     }
     compileOptions {

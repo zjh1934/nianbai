@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 17' not in g:
-    errs.append('versionCode 未递增到 17')
+if 'versionCode = 18' not in g:
+    errs.append('versionCode 未递增到 18')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.16':
-    errs.append('版本号不是 0.1.16')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.2.0':
+    errs.append('版本号不是 0.2.0')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -98,7 +98,7 @@ if 'TRASH' not in theme:
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
 # 统一实时预览卡（12-08：套 A 四案作废，四种来源共用 B1v4 骨架）
 for a in ['fun RealtimePreviewCard(', 'if (!isBook)', 'CHAPTER_SP',
-          'verticalScroll(gridScroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
+          'verticalScroll(gridScroll)', 'aspectRatio(1f)', 'd.progress.coerceIn(0f, 1f)',
           'GRID_COLS = 10', 'CARD_H = 264.dp']:
     if a not in pages:
         errs.append('统一预览卡缺 ' + a)
@@ -106,7 +106,7 @@ for dead in ['段 / 分钟', '全部暂停', 'WaveLine(', '实时预览", fontSi
              '271', '5031', '5%', '文字预览', '首 2 字']:
     if dead in pages:
         errs.append('统一预览卡残留旧元素/未定设计 ' + dead)
-if 'if (isBook)' not in pages or 'fun RealtimePreviewCard(scope: String, isBook: Boolean' not in pages:
+if 'if (isBook)' not in pages or 'fun RealtimePreviewCard(d: NbDerive' not in pages:
     errs.append('四种来源没共用同一张卡')
 if 'stopped' not in main or 'onToggleStop' not in main:
     errs.append('右上停止 / 继续键没接进壳层')
@@ -140,7 +140,7 @@ for a in ['"局域网请求" to "局域网网关"', 'scopeRaw in scopes',
           'androidx.compose.animation.fadeIn()']:
     if a not in chrome and a != 'scopeRaw in scopes':
         errs.append('切换来源 Sheet 缺 ' + a)
-if 'scopeRaw in scopes' not in main:
+if 'state.scope in scopes' not in main:
     errs.append('缺老存档归一化')
 if 'open = overlay == "compose",\n            onClose = { overlay = "" },\n            onToast = { toast(it) }' not in main:
     errs.append('ComposeSheet 调用漏了 onToast')
@@ -157,7 +157,7 @@ for dead in ['onPlayer', '右上角：内置播放器', 'PlayerOverlay',
         errs.append('右上角播放器/覆盖层残留 ' + dead)
 if 'fun PlayerPage(' not in chrome:
     errs.append('缺整页播放器 PlayerPage')
-if '2 -> PlayerPage(onToast = { toast(it) })' not in main:
+if '2 -> PlayerPage(' not in main:
     errs.append('第 3 个 Tab 没指向 PlayerPage')
 
 if 'ScopeSwitchSheet' not in chrome:
@@ -203,10 +203,10 @@ for a in ['fun HomePage(', 'class HomeScrollTracker', 'fun tailNeed()',
           '.nestedScroll(coordinator.nestedScrollConnection)',
           'snapPx * 1.4f', 'coerceIn(0f, 1f)',
           'padding(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 20.dp)',
-          'RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast)',
+          'RealtimePreviewCard(d = d, onToast = onToast)',
           'Modifier.fillMaxWidth().weight(1f)',
           'drawBehind {', 'drawRect(', 'color = bgColor', 'alpha = 0.88f * liftState.floatValue',
-          'CARD_H = 264.dp', 'if (expanded)', 'DEMO_TEXT', 'FacetsRow(',
+          'CARD_H = 264.dp', 'if (expanded)', 'd.displayText', 'FacetsRow(',
           'TaskDemoRow(', 'TbSwipeAction("播放"', 'TbSwipeAction("删除任务"',
           'KEY_TAIL', 'tailPx.toDp()', 'if (need != null && need > tailPx) tailPx = need']:
     if a not in pages:
@@ -252,13 +252,13 @@ for a in ['val gridFadePx =',
 if 'private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))' not in pages:
     errs.append('分面没缩成 3 个')
 for a in ['Column(horizontalAlignment = Alignment.End) {',
-          'Text("$DEMO_DOING / $DEMO_TOTAL 块", fontSize = 11.sp',
-          'Text("第 3 章", fontSize = CHAPTER_SP',
+          'Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 11.sp',
+          'd.subTitle.ifBlank',
           'if (isBook) {']:
     if a not in pages:
         errs.append('合并块数/书籍页保留缺 ' + a)
 for dead in ['排队 0', '请求 0', '失败 0', '演示 3', '"正在合成"',
-             'else "$DEMO_DOING / $DEMO_TOTAL 块"',
+             'else "${d.doneSegs} / ${d.totalSegs} 块"',
              'if (isBook) "第 3 章" else "正在合成"']:
     if dead in pages:
         errs.append('v0.1.12 残留旧元素 ' + dead)
@@ -311,10 +311,10 @@ for a in ['contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)',
           'GlyphKind.EXTERNAL', 'EXTERNAL -> {']:
     if a not in pages and a not in (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Theme.kt').read_text(encoding='utf-8'):
         errs.append('左右边缘对齐缺 ' + a)
-for a in ['.padding(horizontal = 16.dp) // 未滑开时白卡',
+for a in ['.padding(horizontal = 16.dp)',
           'padding(horizontal = ACTION_PAD), // 上下不留白',
           'maxLines = 1)']:
-    src = pages if a.startswith('.padding(horizontal = 16.dp) //') else (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
+    src = pages if a.startswith('.padding(horizontal = 16.dp)') else (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8')
     if a not in src:
         errs.append('动作盘整行高/卡片内缩缺 ' + a)
 for dead in ['PaddingValues(start = 16.dp, end = 16.dp',
@@ -336,7 +336,7 @@ for a in ['const val DEMO_BOOK_TITLE = "《雪落山河》"',
     if a not in chrome:
         errs.append('切换来源缺书名/纯进度条 ' + a)
 for a in ['if (!isBook) {', 'if (isBook) {',
-          'fillMaxWidth(0.054f)', 'if (isBook) {']:
+          'd.progress.coerceIn(0f, 1f)', 'if (isBook) {']:
     if a not in pages:
         errs.append('卡片结构缺 ' + a)
 for dead in ['Text("《雪落山河》"', '空壳：切书在 G-3 接入',
@@ -353,7 +353,7 @@ for a in ['fun settleLift(', 'val liftConnection = remember {',
           'return Offset(0f, available.y)', 'return Offset.Zero',
           '.offset { IntOffset(0, (-snapPx * liftState.floatValue).roundToInt()) }',
           '.nestedScroll(liftConnection)',
-          'RealtimePreviewCard(scope = scope, isBook = isBook, onToast = onToast)',
+          'RealtimePreviewCard(d = d, onToast = onToast)',
           'Column(Modifier.fillMaxSize())']:
     if a not in pages:
         errs.append('固定卡片/下半部吸附缺 ' + a)
@@ -371,7 +371,82 @@ for a in ['APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME
     if a not in feed:
         errs.append('订阅源附件探测缺 ' + a)
 
+# ── v0.2.0：上游核心代码入库 + 功能链路补全（本轮新增判据） ──
+up = root / 'core/tts/upstream'
+vend = up / 'qwentts.cpp'
+for a in ['UPSTREAM.md', 'qwentts.cpp/LICENSE', 'qwentts.cpp/src/qwen.h',
+          'qwentts.cpp/src/qwen.cpp', 'qwentts.cpp/src/pipeline-tts.cpp',
+          'qwentts.cpp/docs/ARCHITECTURE.md', 'purec/LICENSE',
+          'purec/qwen_tts_kernels_neon.c', 'purec/qwen_tts.c']:
+    if not (up / a).is_file():
+        errs.append('上游原码缺 ' + a)
+up_txt = (up / 'UPSTREAM.md').read_text(encoding='utf-8')
+for a in ['ServeurpersoCom/qwentts.cpp', 'gabriele-mastrapasqua/qwen3-tts',
+          'MIT', '一行未改', 'diff 为 0 行', '权重不进 APK']:
+    if a not in up_txt:
+        errs.append('UPSTREAM.md 缺 ' + a)
+src_n = len(list((vend / 'src').glob('*')))
+if src_n < 40:
+    errs.append(f'上游 src 只 vendor 了 {src_n} 个文件')
+vq = (vend / 'src/qwen.h').read_text(encoding='utf-8')
+jq = (root / 'app/src/main/cpp/include/qwen.h').read_text(encoding='utf-8')
+if vq != jq:
+    errs.append('JNI 头文件与上游 vendor 不一致')
+if 'QT_ABI_VERSION 6' not in jq:
+    errs.append('上游 ABI 不是 6')
+jni = (root / 'app/src/main/cpp/nianbai_jni.cpp').read_text(encoding='utf-8')
+for a in ['qt_init(', 'qt_synthesize(', 'qt_free(', 'qt_last_error()',
+          'qt_tts_default_params', 'writeWav', 'cancelCb']:
+    if a not in jni:
+        errs.append('JNI 薄层缺 ' + a)
+for dead in ['llama.h', 'llama_model', 'nativeNote', 'R406', 'SynthArbiter']:
+    if dead in jni:
+        errs.append('JNI 又退回听本胶水 ' + dead)
+cm = (root / 'app/src/main/cpp/CMakeLists.txt').read_text(encoding='utf-8')
+for a in ['EXISTS "${ENGINE_DIR}/libqwen.so"', 'NB_HAVE_QWEN=1', 'NB_HAVE_QWEN=0',
+          'nianbai_jni_stub.cpp']:
+    if a not in cm:
+        errs.append('CMake 双路径缺 ' + a)
+bn = (root / 'scripts/build_native.sh').read_text(encoding='utf-8')
+for a in ['QWEN_SHARED=ON', 'GGML_BLAS=OFF', 'core/tts/upstream/qwentts.cpp',
+          'diff -rq', 'libqwen.so', 'libggml*.so', '符号自检']:
+    if a not in bn:
+        errs.append('上游交叉编译脚本缺 ' + a)
+core = root / 'app/src/main/java/io/github/zjh1934/nianbai/core'
+for a in ['derive/NbModels.kt', 'derive/NbStore.kt', 'tts/NativeTts.kt',
+          'tts/SynthParams.kt', 'tts/ModelStore.kt', 'tts/SynthRunner.kt',
+          'book/TextSplitter.kt', 'book/BookParser.kt',
+          'request/RemoteClient.kt', 'audio/WavPlayer.kt', 'diag/EventLog.kt']:
+    if not (core / a).is_file():
+        errs.append('core 层缺 ' + a)
+allcore = '\n'.join((core / f).read_text(encoding='utf-8') for f in
+    ['derive/NbModels.kt','derive/NbStore.kt','tts/NativeTts.kt','tts/ModelStore.kt',
+     'tts/SynthRunner.kt','book/TextSplitter.kt','request/RemoteClient.kt','audio/WavPlayer.kt'])
+for a in ['fun derive(', 'fun split(text: String, maxLen: Int = 50',
+          'object NativeTts', 'external fun nativeSynthesize', 'interface TtsBackend',
+          'class LocalBackend', 'class RemoteBackend', 'class SynthRunner',
+          'fun import(ctx: Context, uri: Uri)', 'looksGguf', 'RIFF',
+          'class WavPlayer', 'MediaPlayer', 'fun addTask(', 'fun persist(']:
+    if a not in allcore:
+        errs.append('功能链路缺 ' + a)
+for a in ['repo.addTask(', 'runner.start()', 'SynthRunner(ctx, repo)',
+          'pickBook.launch', 'pickModel.launch', 'ModelStore.import',
+          'derive(state, NativeTts.available)', 'onSubmit = {', 'onPick = {']:
+    if a not in main:
+        errs.append('壳层没接真值 ' + a)
+for a in ['onSubmit: (String) -> Unit', 'onPick: () -> Unit',
+          'fun PlayerPage(', 'fun MorePage(', 'fun MixerPage(']:
+    if a not in pages and a not in chrome:
+        errs.append('UI 没接回调 ' + a)
+if 'externalNativeBuild' not in (root / 'app/build.gradle.kts').read_text(encoding='utf-8'):
+    errs.append('Gradle 没开 externalNativeBuild')
+if 'android.permission.INTERNET' not in (root / 'app/src/main/AndroidManifest.xml').read_text(encoding='utf-8'):
+    errs.append('Manifest 没开 INTERNET')
+for f in ['ui/Pages.kt','ui/Chrome.kt','MainActivity.kt']:
+    if '空壳：' in (root / 'app/src/main/java/io/github/zjh1934/nianbai' / f).read_text(encoding='utf-8'):
+        errs.append('还留着空壳提示 ' + f)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.16 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附')
+print('OK · 四模型 / 固定包名 / 0.2.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

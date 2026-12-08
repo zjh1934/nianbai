@@ -1,5 +1,7 @@
 package io.github.zjh1934.nianbai.ui
 
+import io.github.zjh1934.nianbai.core.derive.NbDerive
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -176,7 +178,7 @@ fun AppTopBar(
 }
 
 /**
- * 下载器 `HostSwitchSheet` 的同构空壳：
+ * 下载器 `HostSwitchSheet` 的同构实现：
  * 标题 + 一张卡（每行：图标 / 名称 / 副标题 / 在线点 + 勾，当前项蓝底选中）。点某行＝切换并收起。
  */
 @Composable
@@ -615,6 +617,7 @@ fun ComposeSheet(
     onClose: () -> Unit,
     onToast: (String) -> Unit,
     prefill: String = "",
+    onSubmit: (String) -> Unit = {},
 ) {
     var generation by remember { mutableIntStateOf(0) }
     var wasOpen by remember { mutableStateOf(false) }
@@ -643,14 +646,14 @@ fun ComposeSheet(
             modifier = Modifier.align(Alignment.BottomCenter)
         ) {
             key(generation) {
-                ComposeSheetBody(onClose = onClose, onToast = onToast, prefill = prefill)
+                ComposeSheetBody(onClose = onClose, onToast = onToast, prefill = prefill, onSubmit = onSubmit)
             }
         }
     }
 }
 
 @Composable
-private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, prefill: String) {
+private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, prefill: String, onSubmit: (String) -> Unit) {
     var text by remember { mutableStateOf(prefill) }
     val clipboard = LocalClipboardManager.current
     val density = LocalDensity.current
@@ -738,7 +741,8 @@ private fun ComposeSheetBody(onClose: () -> Unit, onToast: (String) -> Unit, pre
                 Modifier.clip(RoundedCornerShape(24.dp))
                     .background(Blue)
                     .clickable {
-                        onToast(if (text.isBlank()) "先放点文字进来" else "空壳：合成能力在 G-2 接入")
+                        if (text.isBlank()) onToast("先放点文字进来")
+                        else { onSubmit(text); onClose() }
                     }
                     .padding(horizontal = 28.dp, vertical = 12.dp)
             ) {
@@ -779,9 +783,9 @@ fun SmallPill(label: String, onClick: () -> Unit) {
     }
 }
 
-/** 长按扇形「下面」那项进入的独立入口：浏览文件 → 导入电子书（空壳占位）。 */
+/** 长按扇形「下面」那项进入的独立入口：浏览文件 → 导入电子书（系统文件选择器）。 */
 @Composable
-fun BrowseOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit) {
+fun BrowseOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit, onPick: () -> Unit = {}) {
     if (!open) return
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -806,7 +810,7 @@ fun BrowseOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit)
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
                     .background(Blue)
-                    .clickable { onToast("空壳：文件选择器在 G-2 接入") }
+                    .clickable { onPick() }
                     .padding(vertical = 14.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -834,27 +838,34 @@ private fun SoftCardPlaceholder() {
         Text("从这里挑一本书", fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(6.dp))
-        Text("空壳阶段不读文件、不建书；G-2 接系统文件选择器，G-3 接切分。",
+        Text("txt / epub 导入后按章切分，每章按句读切成 40~50 字一块。",
             fontSize = 12.sp, color = Muted)
     }
 }
 
-/** 底部第 3 个 Tab：播放器整页铺开（G-6 接真实播放队列与章音频）。 */
+/** 底部第 3 个 Tab：播放器整页铺开，播放已完成块的 WAV 队列。 */
 @Composable
-fun PlayerPage(onToast: (String) -> Unit) {
+fun PlayerPage(
+    d: NbDerive,
+    onPlay: () -> Unit,
+    onPause: () -> Unit,
+    onStop: () -> Unit,
+    onToast: (String) -> Unit,
+) {
+    val paths = d.tasks.flatMap { t -> t.segs.mapNotNull { it.wav } }
     Column(
-        Modifier.fillMaxSize()
-            .padding(horizontal = 20.dp)
-            .padding(bottom = 96.dp)
+        Modifier.fillMaxSize().padding(horizontal = 20.dp).padding(bottom = 96.dp)
     ) {
         Spacer(Modifier.height(12.dp))
         Text("播放器", fontSize = 20.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(64.dp))
-        Text("《还没有在播放》", fontSize = 22.sp, fontWeight = FontWeight.Bold,
+        Text(d.active?.title?.ifBlank { "《还没有在播放》" } ?: "《还没有在播放》",
+            fontSize = 22.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(8.dp))
-        Text("空壳：G-6 接真实播放队列与章音频", fontSize = 13.sp, color = Muted)
+        Text(if (paths.isEmpty()) "还没有合成好的音频块" else "${paths.size} 块音频就绪",
+            fontSize = 13.sp, color = Muted)
         Spacer(Modifier.height(36.dp))
         Box(Modifier.fillMaxWidth().height(4.dp).clip(CircleShape)
             .background(MaterialTheme.colorScheme.background))
@@ -863,17 +874,18 @@ fun PlayerPage(onToast: (String) -> Unit) {
             verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(48.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.background)
-                .clickable { onToast("空壳：上一章") }, contentAlignment = Alignment.Center) {
+                .clickable { onStop() }, contentAlignment = Alignment.Center) {
                 Glyph(GlyphKind.PREV, MaterialTheme.colorScheme.onSurface, 22.dp)
             }
             Box(Modifier.size(68.dp).clip(CircleShape).background(Blue)
-                .clickable { onToast("空壳：播放 / 暂停") }, contentAlignment = Alignment.Center) {
+                .clickable { if (paths.isEmpty()) onToast("还没有音频") else onPlay() },
+                contentAlignment = Alignment.Center) {
                 Glyph(GlyphKind.PLAY, Color.White, 28.dp)
             }
             Box(Modifier.size(48.dp).clip(CircleShape)
                 .background(MaterialTheme.colorScheme.background)
-                .clickable { onToast("空壳：下一章") }, contentAlignment = Alignment.Center) {
-                Glyph(GlyphKind.NEXT, MaterialTheme.colorScheme.onSurface, 22.dp)
+                .clickable { onPause() }, contentAlignment = Alignment.Center) {
+                Glyph(GlyphKind.PAUSE, MaterialTheme.colorScheme.onSurface, 22.dp)
             }
         }
     }
