@@ -65,6 +65,7 @@ import androidx.compose.foundation.gestures.animateScrollBy
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.draw.drawBehind
 import kotlin.math.min
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf

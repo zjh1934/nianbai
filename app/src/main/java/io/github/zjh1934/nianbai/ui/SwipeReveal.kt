@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.matchParentSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,7 +48,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
-import androidx.compose.ui.layout.LayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -99,6 +98,7 @@ class SwipeRevealCoordinator {
 
     fun claim(token: Any) { openToken = token }
     fun release(token: Any) { if (openToken == token) openToken = null }
+    fun clearIf(token: Any) { if (openToken == token) openToken = null }
     fun closeAll() { openToken = null }
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
@@ -227,7 +227,7 @@ fun SwipeReveal(
         }
     }
     DisposableEffect(coordinator) {
-        onDispose { if (coordinator.openToken === token) coordinator.openToken = null }
+        onDispose { coordinator.clearIf(token) }
     }
 
     val gesture = Modifier.pointerInput(Unit) {
