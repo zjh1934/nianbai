@@ -269,7 +269,7 @@ fun HomePage(
             item(key = KEY_HERO) {
                 Box(
                     Modifier.fillMaxWidth()
-                        .padding(horizontal = 16.dp, bottom = 14.dp)
+                        .padding(start = 16.dp, end = 16.dp, bottom = 14.dp)
                         .graphicsLayer {
                             val sc = tracker.heroScroll()
                             val h = tracker.heroHeight

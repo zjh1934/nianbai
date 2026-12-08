@@ -296,7 +296,7 @@ for dead in ['Box(Modifier.width(22.dp).height(2.dp).clip(CircleShape)',
 
 # ── v0.1.14：左右两边都管——行容器满宽 / 动作盘贴屏 / 卡片 16dp 内缩 / 右侧圆钮 ↗ ──
 for a in ['contentPadding = PaddingValues(bottom = 96.dp, top = 6.dp)',
-          '.padding(horizontal = 16.dp, bottom = 14.dp)',
+          '.padding(start = 16.dp, end = 16.dp, bottom = 14.dp)',
           '.padding(horizontal = 16.dp, vertical = 8.dp)',
           'TbSwipeAction("播放", TbSwipeTone.Accent',
           'GlyphKind.EXTERNAL', 'EXTERNAL -> {']:
