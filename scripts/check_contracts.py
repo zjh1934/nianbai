@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 24' not in g:
-    errs.append('versionCode 未递增到 24')
+if 'versionCode = 25' not in g:
+    errs.append('versionCode 未递增到 25')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.0':
-    errs.append('版本号不是 0.7.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.1':
+    errs.append('版本号不是 0.7.1')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -262,7 +262,7 @@ for a in ['val gridFadePx =',
 if 'private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))' not in pages:
     errs.append('分面没缩成 3 个')
 for a in ['Column(horizontalAlignment = Alignment.End) {',
-          'Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 11.sp',
+          'Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 12.sp', 
           'd.subTitle.ifBlank',
           'if (isBook) {']:
     if a not in pages:
@@ -640,6 +640,23 @@ for dead in ['setOnlyChapters(', 'retryFailed(', 'removeBook(', 'onPlayChapter(t
              'LinearProgressIndicator']:
     if dead in hub: errs.append('目录页又把任务管理挤进来了：' + dead)
 if '点章节名读正文' not in hub: errs.append('目录页没写清「操作在首页任务页」')
+# ── v0.7.1：UI 整改第一批判据（theme token / 三态形状 / 语义文字下限） ──
+for a in ['val MutedDark = Color(0xFF9AA3B2)', 'val HairDark = Color(0xFF303845)',
+          'val GoodOnLight = Color(0xFF0B7F58)', 'val BadOnLight = Color(0xFFC23B3B)']:
+    if a not in theme: errs.append('深色语义 token 缺失 ' + a)
+for a in ['ChapterMark.DONE -> Glyph(GlyphKind.CHECK',
+          'ChapterMark.MAKING -> Box(Modifier.size(14.dp)',
+          'ChapterMark.PLAIN -> Spacer(Modifier.width(14.dp))']:
+    if a not in hub: errs.append('目录三态缺形状差异 ' + a)
+# 语义文字下限 12sp：这三处旧值不许回来
+for dead in ['fontSize = 11.sp, color = Muted)\n        Spacer(Modifier.height(6.dp))',
+             'Text("有失败块", fontSize = 10.sp',
+             'Text("${c.done}/${c.total}", fontSize = 11.sp']:
+    if dead in hub: errs.append('目录页语义小字退回 10/11sp：' + dead)
+# 第二批：全站语义文字下限 12sp，10/11sp 一律不许回来
+for fn, txt in [('Chrome.kt', chrome), ('Pages.kt', pages)]:
+    hits = re.findall(r'\b(?:10|11)\.sp\b', txt)
+    if hits: errs.append(f'{fn} 仍有 {len(hits)} 处 10/11sp 语义小字')
 if 'fun ChapterPickPage(' not in pages or 'onPickChapters = ' not in main:
     errs.append('选章没挪到首页任务页')
 # 阅读页：不臃肿
@@ -720,4 +737,4 @@ if 'ChapterHubPage(' not in main: errs.append('目录页没接')
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.1 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

@@ -8,6 +8,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -25,10 +26,41 @@ val PaperDark = Color(0xFF0E1117)
 val CardDark = Color(0xFF1C212B)
 val Ink = Color(0xFF0E1116)
 val InkDark = Color(0xFFECEEF2)
-val Muted = Color(0xFF525866)
+private val MutedLight = Color(0xFF525866)
 val Hair = Color(0xFFE2E5EA)
 val Good = Color(0xFF0E9F6E)
 val Warn = Color(0xFFD97706)
+
+// v0.7.1 · 深色 / 小字语义色。数字是 WCAG 相对亮度实算，不是估的：
+// Muted #525866 对 CardDark 仅 2.26:1、对 PaperDark 2.65:1，深色下不达标。
+// 这套值只作 token 落盘；调用点切换与真编译由下一批完成（见 docs/UI整改补丁_v0.7.1.md）。
+val MutedDark = Color(0xFF9AA3B2)    // CardDark 6.34:1 / PaperDark 7.43:1
+val HairDark = Color(0xFF303845)     // 深色结构线（不承担文字，按 3:1 非文本口径）
+val GoodOnLight = Color(0xFF0B7F58)  // 白底 5.01:1，用于状态文字，色块仍用 Good
+val BadOnLight = Color(0xFFC23B3B)   // 白底 5.27:1，用于状态文字，色块仍用 #D64545
+
+// v0.7.1 第二批 · 语义注入：127 处调用点继续写 Muted，深色自动取 MutedDark。
+// 默认值必须直接用 MutedLight，不能引用 getter，否则 provider 缺失时递归。
+val LocalNbMuted = staticCompositionLocalOf { MutedLight }
+val LocalNbDark = staticCompositionLocalOf { false }
+val Muted: Color
+    @Composable get() = LocalNbMuted.current
+
+/** 选中态底色：深色不再拍亮蓝底，改表面提亮 + 1dp 主色描边。 */
+@Composable
+fun nbSelectionBg(on: Boolean): Color = when {
+    !on -> Color.Transparent
+    LocalNbDark.current -> InkDark.copy(alpha = 0.10f)
+    else -> BlueLo
+}
+
+/** 选中态图标/文字：深色改用 InkDark，避开 BlueHi 对深蓝底 2.23:1。 */
+@Composable
+fun nbSelectionFg(on: Boolean): Color = when {
+    !on -> Muted
+    LocalNbDark.current -> InkDark
+    else -> BlueHi
+}
 
 /** v0.3.0：主题三态（跟随系统 / 浅 / 深）与字号缩放都从 NbState 读，全 App 一处生效。 */
 @Composable
@@ -36,22 +68,29 @@ fun NianBaiTheme(theme: Int = 0, fontScale: Float = 1f, content: @Composable () 
     val dark = when (theme) { 1 -> false; 2 -> true; else -> isSystemInDarkTheme() }
     val base = LocalDensity.current
     CompositionLocalProvider(
-        LocalDensity provides Density(base.density, base.fontScale * fontScale.coerceIn(0.8f, 1.5f))
+        LocalNbMuted provides if (dark) MutedDark else MutedLight,
+        LocalNbDark provides dark
     ) {
-        MaterialTheme(
-            colorScheme = if (dark) {
-                darkColorScheme(
-                    primary = Blue, background = PaperDark, surface = CardDark,
-                    onSurface = InkDark, onBackground = InkDark
-                )
-            } else {
-                lightColorScheme(
-                    primary = Blue, background = Paper, surface = Color.White,
-                    onSurface = Ink, onBackground = Ink
-                )
-            },
-            content = content
-        )
+        CompositionLocalProvider(
+            LocalDensity provides Density(base.density, base.fontScale * fontScale.coerceIn(0.8f, 1.5f))
+        ) {
+            MaterialTheme(
+                colorScheme = if (dark) {
+                    darkColorScheme(
+                        primary = Blue, background = PaperDark, surface = CardDark,
+                        onSurface = InkDark, onBackground = InkDark,
+                        onSurfaceVariant = MutedDark
+                    )
+                } else {
+                    lightColorScheme(
+                        primary = Blue, background = Paper, surface = Color.White,
+                        onSurface = Ink, onBackground = Ink,
+                        onSurfaceVariant = MutedLight
+                    )
+                },
+                content = content
+            )
+        }
     }
 }
 

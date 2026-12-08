@@ -276,7 +276,7 @@ fun ScopeSwitchSheet(
                         Column(
                             Modifier.fillMaxWidth()
                                 .height(if (isBook) 80.dp else 66.dp)
-                                .background(if (on) BlueLo else Color.Transparent)
+                                .background(nbSelectionBg(on))
                                 .clickable { onScope(s); onClose() }
                                 .padding(horizontal = 14.dp)
                         ) {
@@ -297,7 +297,7 @@ fun ScopeSwitchSheet(
                                         color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                                     subtitles[s]?.let {
                                         Spacer(Modifier.height(2.dp))
-                                        Text(it, fontSize = 11.sp, color = Muted)
+                                        Text(it, fontSize = 12.sp, color = Muted)
                                     }
                                 }
                                 if (on) {
@@ -340,13 +340,13 @@ fun ScopeSwitchSheet(
                                 Spacer(Modifier.width(10.dp))
                                 Text(b.title, fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface,
                                     modifier = Modifier.weight(1f), maxLines = 1)
-                                Text("${b.chapterCount} 章", fontSize = 11.sp, color = Muted)
+                                Text("${b.chapterCount} 章", fontSize = 12.sp, color = Muted)
                                 Spacer(Modifier.width(8.dp))
                                 Box(Modifier.clip(RoundedCornerShape(9.dp))
                                     .background(MaterialTheme.colorScheme.surface)
                                     .clickable { onClose(); onBook(b.title); onOpenBook(b.title) }
                                     .padding(horizontal = 9.dp, vertical = 5.dp)) {
-                                    Text("目录", fontSize = 10.sp, color = BlueHi)
+                                    Text("目录", fontSize = 12.sp, color = BlueHi)
                                 }
                                 if (b.title == activeBook) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
                             }
@@ -396,7 +396,10 @@ fun BottomChrome(
                 Box(
                     Modifier.weight(1f).fillMaxHeight()
                         .clip(CircleShape)
-                        .background(if (on) BlueLo else Color.Transparent)
+                        .background(nbSelectionBg(on))
+                        .border(if (on && LocalNbDark.current) 1.dp else 0.dp,
+                            if (on && LocalNbDark.current) Blue else Color.Transparent,
+                            CircleShape)
                         .clickable {
                             // 换到别的页才 tick；点当前页也回调（G-5 用来回顶）。
                             if (i != tab) haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -405,11 +408,11 @@ fun BottomChrome(
                     contentAlignment = Alignment.Center
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Glyph(kinds[i], if (on) BlueHi else Muted, 20.dp)
+                        Glyph(kinds[i], nbSelectionFg(on), 20.dp)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            label, fontSize = 11.sp,
-                            color = if (on) BlueHi else Muted,
+                            label, fontSize = 12.sp,
+                            color = nbSelectionFg(on),
                             fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
@@ -886,9 +889,9 @@ fun BrowseOverlay(
                                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                             Text("${b.chapterCount} 章 · ${java.text.SimpleDateFormat("MM-dd",
                                 java.util.Locale.US).format(java.util.Date(b.importedAt))} 导入",
-                                fontSize = 10.sp, color = Muted)
+                                fontSize = 12.sp, color = Muted)
                         }
-                        Text("目录 ›", fontSize = 11.sp, color = BlueHi)
+                        Text("目录 ›", fontSize = 12.sp, color = BlueHi)
                     }
                 }
             }
@@ -971,8 +974,8 @@ fun PlayerPage(
             modifier = Modifier.fillMaxWidth()
         )
         Row(Modifier.fillMaxWidth()) {
-            Text(mmss(ui.positionMs), fontSize = 11.sp, color = Muted, modifier = Modifier.weight(1f))
-            Text(mmss(ui.durationMs), fontSize = 11.sp, color = Muted)
+            Text(mmss(ui.positionMs), fontSize = 12.sp, color = Muted, modifier = Modifier.weight(1f))
+            Text(mmss(ui.durationMs), fontSize = 12.sp, color = Muted)
         }
         Spacer(Modifier.height(24.dp))
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly,
@@ -1001,7 +1004,7 @@ fun PlayerPage(
                 Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (ui.mode == i) BlueLo else MaterialTheme.colorScheme.background)
                     .clickable { onMode(i) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(n, fontSize = 11.sp, color = if (ui.mode == i) BlueHi else Muted)
+                    Text(n, fontSize = 12.sp, color = if (ui.mode == i) BlueHi else Muted)
                 }
             }
             Spacer(Modifier.weight(1f))
@@ -1009,7 +1012,7 @@ fun PlayerPage(
                 Box(Modifier.padding(start = 4.dp).clip(RoundedCornerShape(10.dp))
                     .background(if (ui.speed == v) BlueLo else MaterialTheme.colorScheme.background)
                     .clickable { onSpeed(v) }.padding(horizontal = 7.dp, vertical = 6.dp)) {
-                    Text("${v}×", fontSize = 10.sp, color = if (ui.speed == v) BlueHi else Muted)
+                    Text("${v}×", fontSize = 12.sp, color = if (ui.speed == v) BlueHi else Muted)
                 }
             }
         }
@@ -1017,7 +1020,7 @@ fun PlayerPage(
         if (sleepMinutes > 0) {
             val left = sleepLeftMs / 1000
             Text("睡眠定时 %02d:%02d 后暂停".format(left / 60, left % 60),
-                fontSize = 11.sp, color = BlueHi)
+                fontSize = 12.sp, color = BlueHi)
             Spacer(Modifier.height(8.dp))
         }
         SmallPill("从头播放全部") { if (tracks.isEmpty()) onToast("还没有音频") else onPlayAll() }
@@ -1029,7 +1032,7 @@ fun PlayerPage(
             Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .clickable { onJump(i) }, verticalAlignment = Alignment.CenterVertically) {
-                Text(if (i == ui.index) "▶" else "${i + 1}", fontSize = 11.sp,
+                Text(if (i == ui.index) "▶" else "${i + 1}", fontSize = 12.sp,
                     color = if (i == ui.index) BlueHi else Muted, modifier = Modifier.width(28.dp))
                 Text(name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f), maxLines = 1)
@@ -1132,7 +1135,7 @@ fun MiniPlayerBar(
                 Text(ui.label.ifBlank { "还没有在播放" }, fontSize = 12.sp,
                     color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                 Text("${ui.index + 1} / ${ui.total} · ${mmss(ui.positionMs)} / ${mmss(ui.durationMs)}",
-                    fontSize = 10.sp, color = Muted, maxLines = 1)
+                    fontSize = 12.sp, color = Muted, maxLines = 1)
             }
             Box(Modifier.size(32.dp).clip(CircleShape)
                 .clickable { onPlayPause() }, contentAlignment = Alignment.Center) {

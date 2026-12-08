@@ -143,7 +143,7 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
 
  */
 private val CHAPTER_SP = 15.sp
-private val SEG_TEXT_SP = 11.sp
+private val SEG_TEXT_SP = 12.sp
 private const val GRID_COLS = 10
 private const val DEMO_TOTAL = 76
 private const val DEMO_DOING = 10
@@ -339,7 +339,7 @@ fun HomePage(
                             verticalAlignment = Alignment.CenterVertically) {
                             SmallPill("全选 ${shown.size}") { selected = shown.map { it.id }.toSet() }
                             Spacer(Modifier.width(6.dp))
-                            Text("已选 ${selected.size}", fontSize = 11.sp, color = BlueHi)
+                            Text("已选 ${selected.size}", fontSize = 12.sp, color = BlueHi)
                             Spacer(Modifier.width(6.dp))
                             SmallPill("重做失败") {
                                 onBatchRetry(selected); selected = emptySet(); multi = false
@@ -544,13 +544,13 @@ private fun TaskDemoRow(
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
-            Text(meta, fontSize = 11.sp, color = Muted, maxLines = 1)
+            Text(meta, fontSize = 12.sp, color = Muted, maxLines = 1)
         }
         if (failed > 0) {
             Spacer(Modifier.width(6.dp))
             Box(Modifier.clip(RoundedCornerShape(12.dp)).background(Color(0xFFFDE8E8))
                 .clickable { onRetry(task) }.padding(horizontal = 9.dp, vertical = 6.dp)) {
-                Text("重试", fontSize = 11.sp, color = Color(0xFFD64545))
+                Text("重试", fontSize = 12.sp, color = Color(0xFFD64545))
             }
         }
         Spacer(Modifier.width(8.dp))
@@ -601,7 +601,7 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) { Text(if (expanded) "收起" else "展开", fontSize = 12.sp, color = BlueHi) }
                         Spacer(Modifier.height(6.dp))
-                        Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 11.sp,
+                        Text("${d.doneSegs} / ${d.totalSegs} 块", fontSize = 12.sp,
                             color = BlueHi, maxLines = 1)
                     }
                 }
@@ -711,7 +711,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(4.dp))
         Text("上游 qwentts.cpp · ${VoiceModes.label(mode)} · ${if (NativeTts.available) NativeTts.version else "引擎 .so 未编译"}",
-            fontSize = 11.sp, color = Muted)
+            fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
             Text("音色模式", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
@@ -725,7 +725,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                     verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(m.label, fontSize = 13.sp, color = if (mode == m.id) BlueHi else MaterialTheme.colorScheme.onSurface)
-                        Text(m.hint, fontSize = 10.sp, color = Muted)
+                        Text(m.hint, fontSize = 12.sp, color = Muted)
                     }
                     if (mode == m.id) Glyph(GlyphKind.CHECK, BlueHi, 16.dp)
                 }
@@ -802,16 +802,16 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                         color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                     Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
                         .clickable { dimOpen = !dimOpen }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(if (dimOpen) "收起" else "展开", fontSize = 11.sp, color = BlueHi)
+                        Text(if (dimOpen) "收起" else "展开", fontSize = 12.sp, color = BlueHi)
                     }
                 }
                 val dims = VoiceDimensions.parse(state.voiceDims)
                 Text(VoiceDimensions.render(dims).ifBlank { "全不指定 · 用描述预设或中性声" },
-                    fontSize = 11.sp, color = Muted, maxLines = 2)
+                    fontSize = 12.sp, color = Muted, maxLines = 2)
                 if (dimOpen) {
                     Spacer(Modifier.height(8.dp))
                     VoiceDimensions.ALL.forEach { d ->
-                        Text(d.label, fontSize = 11.sp, color = Muted)
+                        Text(d.label, fontSize = 12.sp, color = Muted)
                         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
                             d.options.forEach { opt ->
                                 val on = (dims[d.key] ?: "不指定") == opt
@@ -823,7 +823,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                                         if (opt == "不指定") next.remove(d.key) else next[d.key] = opt
                                         repo.setVoiceDims(VoiceDimensions.encode(next))
                                     }.padding(horizontal = 9.dp, vertical = 6.dp)) {
-                                    Text(opt, fontSize = 11.sp,
+                                    Text(opt, fontSize = 12.sp,
                                         color = if (on) BlueHi else Muted, maxLines = 1)
                                 }
                             }
@@ -862,7 +862,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                     color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                 Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
                     .clickable { editing = !editing }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                    Text(if (editing) "收起编辑" else "编辑", fontSize = 11.sp, color = BlueHi)
+                    Text(if (editing) "收起编辑" else "编辑", fontSize = 12.sp, color = BlueHi)
                 }
             }
             Spacer(Modifier.height(8.dp))
@@ -870,21 +870,21 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                 Row(Modifier.fillMaxWidth().clickable { repo.setParams(sp.p); onToast("已套用「${sp.name}」") }
                     .padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text(sp.name, fontSize = 12.sp, color = BlueHi, modifier = Modifier.width(78.dp))
-                    Text(sp.why, fontSize = 10.sp, color = Muted, maxLines = 1)
+                    Text(sp.why, fontSize = 12.sp, color = Muted, maxLines = 1)
                 }
             }
             Spacer(Modifier.height(8.dp))
             ParamCatalog.ALL.forEachIndexed { i, sp ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Text(sp.label, fontSize = 11.sp, color = Muted, modifier = Modifier.width(96.dp))
+                    Text(sp.label, fontSize = 12.sp, color = Muted, modifier = Modifier.width(96.dp))
                     if (editing) {
                         Box(Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
                             .background(MaterialTheme.colorScheme.background).padding(horizontal = 8.dp, vertical = 3.dp)) {
                             BasicTextField(value = drafts[i], onValueChange = { drafts[i] = it },
-                                textStyle = TextStyle(fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurface),
+                                textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
                                 modifier = Modifier.fillMaxWidth())
                         }
-                    } else Text(ParamCatalog.read(p, sp.key), fontSize = 11.sp,
+                    } else Text(ParamCatalog.read(p, sp.key), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
                 }
             }
@@ -911,7 +911,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                     Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.gapMs == v) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setGapMs(v) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("${v}ms", fontSize = 11.sp, color = if (state.gapMs == v) BlueHi else Muted)
+                        Text("${v}ms", fontSize = 12.sp, color = if (state.gapMs == v) BlueHi else Muted)
                     }
                 }
             }
@@ -922,7 +922,7 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
                     Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.gateRetries == v) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setGateRetries(v) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text("$v 次", fontSize = 11.sp, color = if (state.gateRetries == v) BlueHi else Muted)
+                        Text("$v 次", fontSize = 12.sp, color = if (state.gateRetries == v) BlueHi else Muted)
                     }
                 }
             }
@@ -1050,7 +1050,7 @@ fun MorePage(
                 fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
             Text(if (NativeTts.available) NativeTts.version else "引擎 .so 未随包编译（本地合成不可用）",
-                fontSize = 11.sp, color = Muted)
+                fontSize = 12.sp, color = Muted)
             Spacer(Modifier.height(10.dp))
             Row {
                 SmallPill("导入模型文件（GGUF）") { onImportModel() }
@@ -1087,7 +1087,7 @@ fun MorePage(
         SoftCard(Modifier.fillMaxWidth()) {
             ToggleRow("允许局域网/本机 POST /speak 建任务", state.gatewayEnabled) { repo.setGatewayEnabled(it) }
             Text(if (state.gatewayEnabled) "本机地址 http://127.0.0.1:${state.gatewayPort}/speak"
-                else "关着；不用申请权限，也不占端口", fontSize = 11.sp, color = Muted)
+                else "关着；不用申请权限，也不占端口", fontSize = 12.sp, color = Muted)
             Spacer(Modifier.height(6.dp))
             Row {
                 SmallPill("复制地址") { onCopy("http://127.0.0.1:${state.gatewayPort}/speak") }
@@ -1108,13 +1108,13 @@ fun MorePage(
                 Box(Modifier.clip(RoundedCornerShape(10.dp))
                     .background(if (archiveTab == RequestArchive.GATEWAY) BlueLo else MaterialTheme.colorScheme.background)
                     .clickable { archiveTab = RequestArchive.GATEWAY }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("网关", fontSize = 11.sp, color = if (archiveTab == RequestArchive.GATEWAY) BlueHi else Muted)
+                    Text("网关", fontSize = 12.sp, color = if (archiveTab == RequestArchive.GATEWAY) BlueHi else Muted)
                 }
                 Spacer(Modifier.width(8.dp))
                 Box(Modifier.clip(RoundedCornerShape(10.dp))
                     .background(if (archiveTab == RequestArchive.RELAY) BlueLo else MaterialTheme.colorScheme.background)
                     .clickable { archiveTab = RequestArchive.RELAY }.padding(horizontal = 12.dp, vertical = 6.dp)) {
-                    Text("中继", fontSize = 11.sp, color = if (archiveTab == RequestArchive.RELAY) BlueHi else Muted)
+                    Text("中继", fontSize = 12.sp, color = if (archiveTab == RequestArchive.RELAY) BlueHi else Muted)
                 }
                 Spacer(Modifier.weight(1f))
                 SmallPill(if (archiveAll) "只留 10 条" else "展开 100 条") { archiveAll = !archiveAll }
@@ -1140,13 +1140,13 @@ fun MorePage(
                     }
                     Text(e.text.take(28).replace('\n', ' '), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
-                    Text("${e.text.length} 字", fontSize = 10.sp, color = Muted)
+                    Text("${e.text.length} 字", fontSize = 12.sp, color = Muted)
                     if (!archiveMulti) {
                         Spacer(Modifier.width(8.dp))
                         Box(Modifier.clip(RoundedCornerShape(8.dp)).background(BlueLo)
                             .clickable { onReplay(e.text); onToast("这条已重新加进队列") }
                             .padding(horizontal = 8.dp, vertical = 4.dp)) {
-                            Text("重放", fontSize = 10.sp, color = BlueHi)
+                            Text("重放", fontSize = 12.sp, color = BlueHi)
                         }
                     }
                 }
@@ -1207,7 +1207,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.playMode == i) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setPlayMode(i) }.padding(horizontal = 10.dp, vertical = 6.dp)) {
-                        Text(n, fontSize = 11.sp, color = if (state.playMode == i) BlueHi else Muted)
+                        Text(n, fontSize = 12.sp, color = if (state.playMode == i) BlueHi else Muted)
                     }
                 }
             }
@@ -1218,7 +1218,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.sleepMinutes == v) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setSleepMinutes(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text(if (v == 0) "关" else "${v}分", fontSize = 11.sp,
+                        Text(if (v == 0) "关" else "${v}分", fontSize = 12.sp,
                             color = if (state.sleepMinutes == v) BlueHi else Muted)
                     }
                 }
@@ -1230,7 +1230,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.speed == v) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setSpeed(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text("${v}×", fontSize = 11.sp, color = if (state.speed == v) BlueHi else Muted)
+                        Text("${v}×", fontSize = 12.sp, color = if (state.speed == v) BlueHi else Muted)
                     }
                 }
             }
@@ -1248,7 +1248,7 @@ fun MorePage(
                         Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (state.ballSizeDp == v) BlueLo else MaterialTheme.colorScheme.background)
                             .clickable { repo.setBallSize(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                            Text("${v}dp", fontSize = 11.sp,
+                            Text("${v}dp", fontSize = 12.sp,
                                 color = if (state.ballSizeDp == v) BlueHi else Muted)
                         }
                     }
@@ -1260,7 +1260,7 @@ fun MorePage(
                         Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                             .background(if (state.ballAlpha == v) BlueLo else MaterialTheme.colorScheme.background)
                             .clickable { repo.setBallAlpha(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                            Text("${(v * 100).toInt()}%", fontSize = 11.sp,
+                            Text("${(v * 100).toInt()}%", fontSize = 12.sp,
                                 color = if (state.ballAlpha == v) BlueHi else Muted)
                         }
                     }
@@ -1273,7 +1273,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.exportFormat == k) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setExportFormat(k) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text(n, fontSize = 11.sp, color = if (state.exportFormat == k) BlueHi else Muted)
+                        Text(n, fontSize = 12.sp, color = if (state.exportFormat == k) BlueHi else Muted)
                     }
                 }
             }
@@ -1283,7 +1283,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.theme == i) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setTheme(i) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text(n, fontSize = 11.sp, color = if (state.theme == i) BlueHi else Muted)
+                        Text(n, fontSize = 12.sp, color = if (state.theme == i) BlueHi else Muted)
                     }
                 }
             }
@@ -1294,7 +1294,7 @@ fun MorePage(
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
                         .background(if (state.fontScale == v) BlueLo else MaterialTheme.colorScheme.background)
                         .clickable { repo.setFontScale(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
-                        Text("${(v * 100).toInt()}%", fontSize = 11.sp, color = if (state.fontScale == v) BlueHi else Muted)
+                        Text("${(v * 100).toInt()}%", fontSize = 12.sp, color = if (state.fontScale == v) BlueHi else Muted)
                     }
                 }
             }
@@ -1320,10 +1320,10 @@ fun MorePage(
             MoreRow("跳过这个版本") { onSkipUpdate() }
             MoreRow("清掉跳过的版本") { onClearUpdateSkip() }
             if (updateStateText.isNotBlank())
-                Text(updateStateText, fontSize = 11.sp, color = Muted,
+                Text(updateStateText, fontSize = 12.sp, color = Muted,
                     modifier = Modifier.padding(vertical = 4.dp))
             if (state.lastExportResult.isNotBlank())
-                Text("上次导出：" + state.lastExportResult, fontSize = 11.sp, color = Muted,
+                Text("上次导出：" + state.lastExportResult, fontSize = 12.sp, color = Muted,
                     modifier = Modifier.padding(vertical = 4.dp))
             MoreRow("关于念白") { onOpenAbout() }
         }
@@ -1337,7 +1337,7 @@ private fun GroupLabel(t: String) {
 }
 @Composable
 private fun FieldLine(label: String, value: String, onValue: (String) -> Unit) {
-    Text(label, fontSize = 11.sp, color = Muted)
+    Text(label, fontSize = 12.sp, color = Muted)
     Box(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
         BasicTextField(value = value, onValueChange = onValue, modifier = Modifier.fillMaxWidth(),
             textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
@@ -1401,13 +1401,13 @@ private fun UserPresetCard(
                 .padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(u.short, fontSize = 12.sp, color = if (selected == u.id) BlueHi else MaterialTheme.colorScheme.onSurface)
-                    Text(u.long.take(26), fontSize = 10.sp, color = Muted, maxLines = 1)
+                    Text(u.long.take(26), fontSize = 12.sp, color = Muted, maxLines = 1)
                 }
-                Text("删", fontSize = 11.sp, color = Color(0xFFD64545),
+                Text("删", fontSize = 12.sp, color = Color(0xFFD64545),
                     modifier = Modifier.clickable { onSave(DescPresetStore.delete(raw, u.id)) })
             }
         }
-        if (items.isEmpty()) Text("还没有自建预设", fontSize = 11.sp, color = Muted)
+        if (items.isEmpty()) Text("还没有自建预设", fontSize = 12.sp, color = Muted)
     }
 }
 
@@ -1451,7 +1451,7 @@ fun ChapterHubPage(
         }
         Spacer(Modifier.height(8.dp))
         Text("点章节名读正文 · 制作、选章、重做都在首页任务页",
-            fontSize = 11.sp, color = Muted)
+            fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth(),
             contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -1473,15 +1473,24 @@ fun ChapterHubPage(
                         .clickable { onRead(c.task) }
                         .padding(vertical = 11.dp, horizontal = 4.dp),
                         verticalAlignment = Alignment.CenterVertically) {
+                        // v0.7.1 · 三态不只靠颜色：勾 / 空心圆 / 留空，色觉障碍下也分得开。
+                        // 纯展示，目录页依旧只读；形状沿用选章页已有的语言。
+                        when (c.mark) {
+                            ChapterMark.DONE -> Glyph(GlyphKind.CHECK, tint, 14.dp)
+                            ChapterMark.MAKING -> Box(Modifier.size(14.dp)
+                                .clip(CircleShape).border(2.dp, tint, CircleShape))
+                            ChapterMark.PLAIN -> Spacer(Modifier.width(14.dp))
+                        }
+                        Spacer(Modifier.width(10.dp))
                         Text(c.name, fontSize = 14.sp,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f), maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         if (c.mark == ChapterMark.MAKING)
-                            Text("${c.done}/${c.total}", fontSize = 11.sp, color = tint)
+                            Text("${c.done}/${c.total}", fontSize = 12.sp, color = tint)
                         if (c.hasFailure) {
                             Spacer(Modifier.width(8.dp))
-                            Text("有失败块", fontSize = 10.sp, color = Color(0xFFD64545))
+                            Text("有失败块", fontSize = 12.sp, color = Color(0xFFC23B3B))
                         }
                     }
                 }
@@ -1537,14 +1546,14 @@ fun ReadPage(task: NbTask, onClose: () -> Unit, onToast: (String) -> Unit = {}) 
             Text(chapter, fontSize = 16.sp, fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f), maxLines = 1)
-            Text("${paras.size} 段", fontSize = 11.sp, color = Muted)
+            Text("${paras.size} 段", fontSize = 12.sp, color = Muted)
             Spacer(Modifier.width(8.dp))
             Box(Modifier.clip(RoundedCornerShape(10.dp))
                 .background(if (marksOpen) BlueLo else MaterialTheme.colorScheme.surface)
                 .clickable { marksOpen = !marksOpen }
                 .padding(horizontal = 9.dp, vertical = 5.dp)) {
                 Text(if (marksOpen) "收起书签" else "书签 ${marks.size}",
-                    fontSize = 11.sp, color = if (marksOpen) BlueHi else Muted)
+                    fontSize = 12.sp, color = if (marksOpen) BlueHi else Muted)
             }
         }
         if (marksOpen) {
@@ -1562,7 +1571,7 @@ fun ReadPage(task: NbTask, onClose: () -> Unit, onToast: (String) -> Unit = {}) 
                             scope.launch { scroll.animateScrollTo(m.para * 90) }
                             onToast("跳到「${m.chapter}」第 ${m.para + 1} 段")
                         }.padding(horizontal = 9.dp, vertical = 6.dp)) {
-                        Text("${m.chapter.take(4)}·${m.para + 1}", fontSize = 10.sp,
+                        Text("${m.chapter.take(4)}·${m.para + 1}", fontSize = 12.sp,
                             color = BlueHi, maxLines = 1)
                     }
                     Spacer(Modifier.width(3.dp))
@@ -1572,7 +1581,7 @@ fun ReadPage(task: NbTask, onClose: () -> Unit, onToast: (String) -> Unit = {}) 
                             refreshMarks()
                         })
                 }
-                if (marks.isEmpty()) Text("还没有书签", fontSize = 10.sp, color = Muted)
+                if (marks.isEmpty()) Text("还没有书签", fontSize = 12.sp, color = Muted)
             }
         }
         Spacer(Modifier.height(16.dp))
@@ -1627,7 +1636,7 @@ fun LogCenterPage(
                 Text("运行日志", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface)
                 Text("共 ${counts.total} 条 · 错误 ${counts.errors} · 警告 ${counts.warns} · 24h 保留",
-                    fontSize = 11.sp, color = Muted)
+                    fontSize = 12.sp, color = Muted)
             }
             SmallPill("刷新") { EventLog.prune(ctx); refresh++ }
         }
@@ -1638,7 +1647,7 @@ fun LogCenterPage(
                     .background(if (mode == i) BlueLo else MaterialTheme.colorScheme.surface)
                     .border(0.5.dp, if (mode == i) Blue else Hair, RoundedCornerShape(12.dp))
                     .clickable { mode = i }.padding(horizontal = 11.dp, vertical = 7.dp)) {
-                    Text(m, fontSize = 11.sp, color = if (mode == i) BlueHi else Muted)
+                    Text(m, fontSize = 12.sp, color = if (mode == i) BlueHi else Muted)
                 }
             }
         }
@@ -1660,18 +1669,18 @@ fun LogCenterPage(
         Spacer(Modifier.height(8.dp))
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
             verticalAlignment = Alignment.CenterVertically) {
-            Text("级别", fontSize = 10.sp, color = Muted)
+            Text("级别", fontSize = 12.sp, color = Muted)
             Spacer(Modifier.width(6.dp))
             EventLog.Level.values().forEach { l ->
                 Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(9.dp))
                     .background(if (level == l) BlueLo else Color.Transparent)
                     .clickable { level = if (level == l) null else l }
                     .padding(horizontal = 8.dp, vertical = 5.dp)) {
-                    Text(l.short, fontSize = 10.sp, color = if (level == l) BlueHi else Muted)
+                    Text(l.short, fontSize = 12.sp, color = if (level == l) BlueHi else Muted)
                 }
             }
             Spacer(Modifier.width(8.dp))
-            Text("分类", fontSize = 10.sp, color = Muted)
+            Text("分类", fontSize = 12.sp, color = Muted)
             Spacer(Modifier.width(6.dp))
             EventLog.Tag.values().forEach { t ->
                 if ((counts.byTag[t] ?: 0) == 0) return@forEach
@@ -1679,7 +1688,7 @@ fun LogCenterPage(
                     .background(if (tag == t) BlueLo else Color.Transparent)
                     .clickable { tag = if (tag == t) null else t }
                     .padding(horizontal = 8.dp, vertical = 5.dp)) {
-                    Text(t.label, fontSize = 10.sp, color = if (tag == t) BlueHi else Muted)
+                    Text(t.label, fontSize = 12.sp, color = if (tag == t) BlueHi else Muted)
                 }
             }
         }
@@ -1693,7 +1702,7 @@ fun LogCenterPage(
                         Glyph(GlyphKind.SEARCH, Muted, 30.dp)
                         Spacer(Modifier.height(8.dp))
                         Text("这个筛选下还没有事件", fontSize = 13.sp, color = Muted)
-                        Text("去合成一段 / 播一下 / 导入模型，再回来看", fontSize = 11.sp, color = Muted)
+                        Text("去合成一段 / 播一下 / 导入模型，再回来看", fontSize = 12.sp, color = Muted)
                     }
                 }
             } else {
@@ -1713,7 +1722,7 @@ fun LogCenterPage(
                             Column(Modifier.weight(1f)) {
                                 Text("${e.level.short}/${e.tag.label} ${e.action}",
                                     fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c, maxLines = 1)
-                                Text(e.detail.ifBlank { "—" }, fontSize = 10.sp, color = Muted, maxLines = 2)
+                                Text(e.detail.ifBlank { "—" }, fontSize = 12.sp, color = Muted, maxLines = 2)
                             }
                             Spacer(Modifier.width(6.dp))
                             Text(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
@@ -1773,13 +1782,13 @@ fun ChapterPickPage(
             Column(Modifier.weight(1f)) {
                 Text("选章制作", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface)
-                Text(bookTitle, fontSize = 11.sp, color = Muted, maxLines = 1)
+                Text(bookTitle, fontSize = 12.sp, color = Muted, maxLines = 1)
             }
             Text("${chapters.size} 章", fontSize = 12.sp, color = Muted)
         }
         Spacer(Modifier.height(8.dp))
         Text("只影响接下来做谁；已完成的块和原文都不动。留空 = 全部章。",
-            fontSize = 11.sp, color = Muted)
+            fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(6.dp))
         LazyColumn(Modifier.weight(1f).fillMaxWidth()) {
             items(chapters.size, key = { chapters[it].task.id }) { i ->
@@ -1801,7 +1810,7 @@ fun ChapterPickPage(
                         ChapterMark.DONE -> "做好"
                         ChapterMark.MAKING -> "${c.done}/${c.total}"
                         ChapterMark.PLAIN -> "没做"
-                    }, fontSize = 11.sp, color = when (c.mark) {
+                    }, fontSize = 12.sp, color = when (c.mark) {
                         ChapterMark.DONE -> Good
                         ChapterMark.MAKING -> Blue
                         ChapterMark.PLAIN -> Muted
@@ -1853,7 +1862,7 @@ fun AudioLibraryPage(
             Column(Modifier.weight(1f)) {
                 Text("成品音频", fontSize = 18.sp, fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onSurface)
-                Text("按书名分目录 · 章号_章名命名", fontSize = 11.sp, color = Muted)
+                Text("按书名分目录 · 章号_章名命名", fontSize = 12.sp, color = Muted)
             }
             Text("${items.size} 个", fontSize = 12.sp, color = Muted)
         }
@@ -1870,11 +1879,11 @@ fun AudioLibraryPage(
                         Text(AudioLibrary.archiveName(a.book, a.chapter, a.index),
                             fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
                         Text("${a.book} · ${a.bytes / 1024} KB · ${fmt.format(java.util.Date(a.createdAt))}",
-                            fontSize = 10.sp, color = Muted, maxLines = 1)
+                            fontSize = 12.sp, color = Muted, maxLines = 1)
                     }
                     SmallPill("试听") { onPlay(a) }
                     Spacer(Modifier.width(6.dp))
-                    Text("移除", fontSize = 11.sp, color = Muted,
+                    Text("移除", fontSize = 12.sp, color = Muted,
                         modifier = Modifier.clickable {
                             AudioLibrary.remove(ctx, a.id)
                             items = AudioLibrary.list(ctx)
@@ -1888,7 +1897,7 @@ fun AudioLibraryPage(
                     Glyph(GlyphKind.FILE, Muted, 30.dp)
                     Spacer(Modifier.height(10.dp))
                     Text("还没有章成品", fontSize = 13.sp, color = Muted)
-                    Text("一章所有小块做完会自动拼成一个成品", fontSize = 11.sp, color = Muted)
+                    Text("一章所有小块做完会自动拼成一个成品", fontSize = 12.sp, color = Muted)
                 }
             }
         }

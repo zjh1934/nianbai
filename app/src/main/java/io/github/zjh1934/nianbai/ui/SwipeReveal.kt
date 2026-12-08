@@ -193,7 +193,7 @@ private fun ActionTile(
             fg, 20.dp
         )
         if (action.showLabel) {
-            Text(action.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            Text(action.label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
                 color = fg, maxLines = 1)
         }
     }
