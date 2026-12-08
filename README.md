@@ -2,6 +2,9 @@
 
 以 Qwen3-TTS 1.7B 为核心的本地朗读 Android App。固定包名 `io.github.zjh1934.nianbai`。
 
+> **v0.2.1**：修回首页下半部「上滑向上吸附」（真实任务为空时补白铺满视口，
+> 列表无可滚范围导致 nestedScroll 断链，lift 收不到上滑 delta；补白改为固定多留 48px headroom）。
+>
 > **v0.2.0**：核心代码全部换成上游原码，功能链路补全。
 > - **上游**：`core/tts/upstream/qwentts.cpp/`（ServeurpersoCom/qwentts.cpp，MIT，`src/` 一行未改），
 >   备用纯 C 引擎 `gabriele-mastrapasqua/qwen3-tts` 核心 2.1 MB 也入库（NEON）。

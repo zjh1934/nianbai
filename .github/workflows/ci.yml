@@ -1,4 +1,4 @@
-name: 念白 · 构建空壳 APK
+name: 念白 · 构建 APK
 
 on:
   push:
@@ -132,7 +132,15 @@ jobs:
           tag_name: v${{ env.V }}
           name: 念白 v${{ env.V }} · 上游 Qwen3-TTS 核心与功能链路
           body: |
-            ## 念白 v0.2.0 · 上游 Qwen3-TTS 1.7B 核心 + 功能链路
+            ## 念白 v${{ env.V }} · 上游 Qwen3-TTS 1.7B 核心 + 功能链路
+
+            ### 本版修复
+            - **修回首页下半部「上滑向上吸附」**：v0.2.0 把演示任务行换成真实数据后，
+              新装包零任务时下半补白恰好铺满视口，列表没有可滚范围，竖直手势不再经
+              nestedScroll 分发给 liftConnection，lift 恒为 0，上滑就没反应。
+              `HomeScrollTracker.tailNeed()` 现在固定多留 48px headroom，
+              保证任何任务数量下手势链都活着；lift 0→1 仍由临界阻尼弹簧二元吸附，
+              到端点才把余量交还列表，视觉无副作用。v0.1.16 的吸附手感原样保留。
 
             ### 核心代码全部来自上游，不用听本 AI 改过的那套
             - `core/tts/upstream/qwentts.cpp/`：ServeurpersoCom/qwentts.cpp（MIT）`src/` 原样副本，
@@ -153,7 +161,7 @@ jobs:
             - txt / epub 导入按章建任务；WAV 队列播放；运行日志脱敏导出
 
             v0.1.16 固定卡片与下半部吸附、v0.1.15 书名归切换来源、左右贴屏对齐、
-            弹簧上滑手感、四 Tab、固定包名与签名，全部保留。直接覆盖 0.1.16。
+            弹簧上滑手感、四 Tab、固定包名与签名，全部保留。可直接覆盖 0.2.0。
           files: nianbai-v${{ env.V }}.apk
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

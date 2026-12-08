@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 18' not in g:
-    errs.append('versionCode 未递增到 18')
+if 'versionCode = 19' not in g:
+    errs.append('versionCode 未递增到 19')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.2.0':
-    errs.append('版本号不是 0.2.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.2.1':
+    errs.append('版本号不是 0.2.1')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -228,6 +228,16 @@ if '展开' not in pages or '收起' not in pages:
     errs.append('标题行缺「展开 / 收起」')
 if 'verticalScroll(textScroll)' not in pages:
     errs.append('展开态全文不能上下滑')
+# ── v0.2.1：下半部上滑吸附回归（空任务时补白铺满视口 → nestedScroll 断链） ──
+if 'LIFT_HEADROOM_PX' not in pages:
+    errs.append('下半部补白没留 lift headroom，空任务时上滑无法吸附')
+if 'return (room - end).coerceAtLeast(0) + LIFT_HEADROOM_PX' not in pages:
+    errs.append('tailNeed 没把 headroom 加进补白')
+if 'return (room - end).coerceAtLeast(0)\n' in pages:
+    errs.append('tailNeed 又退回「刚好铺满视口」的写法')
+if 'items(d.tasks.size' not in pages:
+    errs.append('下半列表没接真实任务数据')
+
 
 # ── v0.1.16：两侧共用渐显（左滑动效补齐）+ 扒到底阴影消失 ──
 for a in ['private fun revealProgress(', 'abs(x) / full', 'index * 0.18f',
@@ -446,4 +456,4 @@ for f in ['ui/Pages.kt','ui/Chrome.kt','MainActivity.kt']:
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.2.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.2.1 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

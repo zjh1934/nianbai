@@ -131,6 +131,17 @@ private val TABS_H = 46.dp // FacetsRow 高度（分面头）
 
 private const val KEY_TAIL = "tail"
 
+/**
+ * v0.2.1：下半部上滑吸附靠 LazyColumn 把竖直手势经 nestedScroll 分发给 liftConnection。
+ * 真实任务可为空，补白若只填到「刚好铺满视口」，列表就没有可滚范围，Compose 的
+ * scrollable 不再分发 pre-scroll，父级收不到上滑 delta，lift 永远停在 0 —— 表现就是
+ * 「下半部分上滑不能向上吸附」。v0.1.16 有 3 条演示行撑出可滚范围，所以没暴露。
+ * 补白后固定多留一段 headroom，保证手势链在任何任务数量下都活着。
+ * lift 在 0→1 之间时 liftConnection 会消费全部 delta（列表本身不滚），
+ * 到 1 之后才把这点点余量交给列表，视觉无副作用。
+ */
+private const val LIFT_HEADROOM_PX = 48
+
 /** 演示正文（水浒片段）；真实切块应句读优先、40~50 字为上限，G-3 接引擎时落地。 */
 private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把枪挑了酒葫芦踏着碎琼乱玉往东走。" +
     "草厅四下里崩塌了半边，他取了毡笠子戴上，将火炭盖了才推门出去。" +
@@ -143,14 +154,14 @@ private val DEMO_TEXT = "风雪山神庙那一日，雪下得正紧，林冲把�
 private data class Facet(val label: String, val count: Int)
 private val FACETS = listOf(Facet("全部", 3), Facet("合成中", 0), Facet("已完成", 3))
 
-/** 首页下半列表的补白计算：任务再少也能铺满视口，只增不减冻结、滚动中布局不跳。 */
+/** 首页下半列表的补白计算：任务再少也能铺满视口并留 lift headroom，只增不减冻结、滚动中布局不跳。 */
 @androidx.compose.runtime.Stable
 private class HomeScrollTracker(private val state: LazyListState) {
     fun tailNeed(): Int? {
         val info = state.layoutInfo
         val end = info.visibleItemsInfo.lastOrNull()?.let { it.offset + it.size } ?: return null
         val room = info.viewportSize.height - info.beforeContentPadding - info.afterContentPadding
-        return (room - end).coerceAtLeast(0)
+        return (room - end).coerceAtLeast(0) + LIFT_HEADROOM_PX
     }
 }
 
