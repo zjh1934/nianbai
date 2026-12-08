@@ -26,13 +26,13 @@ object AudioExport {
         prefs(c).edit().putString(KEY, uri.toString()).apply()
     }
     /** 每个成品按「书名/文件名」归到自己的子目录；返回成功数。 */
-    fun export(c: Context, items: List<Pair<String, File>>): Pair<Int, String> {
+    fun export(c: Context, items: List<Pair<String, File>>, format: String = "wav"): Pair<Int, String> {
         val tree = tree(c) ?: run {
             EventLog.w(c, EventLog.Tag.AUDIO, "EXPORT_FAIL", "reason=no_tree")
             return 0 to "还没选导出目录"
         }
         val t0 = System.currentTimeMillis()
-        EventLog.i(c, EventLog.Tag.AUDIO, "EXPORT_START", "items=${items.size}")
+        EventLog.i(c, EventLog.Tag.AUDIO, "EXPORT_START", "items=${items.size} format=$format")
         var ok = 0
         var lastErr = ""
         try {
@@ -48,13 +48,24 @@ object AudioExport {
                     DocumentsContract.buildDocumentUriUsingTree(tree,
                         DocumentsContract.getDocumentId(child))
                 }
-                val name = file.name
-                val doc = DocumentsContract.createDocument(
-                    c.contentResolver, parent, "audio/x-wav", name)
+                // M4A：先在本 App 缓存里转好，再以 audio/mp4 写出；转码失败就跳过这个成品，
+                // 原 WAV 一个字节不动，绝不说「导出成功」。
+                val src: File
+                val mime: String
+                val name: String
+                if (format == "m4a") {
+                    val tmp = File(c.cacheDir, "export_" + file.nameWithoutExtension + ".m4a")
+                    if (!M4aEncoder.encode(c, file, tmp)) { lastErr = "转 M4A 失败：${file.name}"; continue }
+                    src = tmp; mime = "audio/mp4"; name = file.nameWithoutExtension + ".m4a"
+                } else {
+                    src = file; mime = "audio/x-wav"; name = file.name
+                }
+                val doc = DocumentsContract.createDocument(c.contentResolver, parent, mime, name)
                     ?: throw IllegalStateException("建不了文件 $name")
                 c.contentResolver.openOutputStream(doc)?.use { o ->
-                    file.inputStream().use { i -> i.copyTo(o) }
+                    src.inputStream().use { i -> i.copyTo(o) }
                 } ?: throw IllegalStateException("打不开输出流 $name")
+                if (format == "m4a") try { src.delete() } catch (_: Throwable) { }
                 ok++
             }
         } catch (t: Throwable) {

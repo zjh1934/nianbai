@@ -178,6 +178,32 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
             }
         }
     }
+    /**
+     * v0.6.0 · 调音台「试听一句」：用当前全部参数立刻合成一句并回调 WAV 路径，
+     * 不建任务、不进队列、不写 NbState；失败给出短码，队列该干嘛还干嘛。
+     */
+    fun preview(text: String, scope: String = "输入朗读", done: (Boolean, String?) -> Unit) {
+        scope.launch {
+            val s = repo.state.value
+            val backend = backendFor(scope)
+            val out = File(audioDir, "preview.wav")
+            try { if (out.exists()) out.delete() } catch (_: Throwable) { }
+            val t0 = System.currentTimeMillis()
+            EventLog.i(ctx, EventLog.Tag.ENGINE, "PREVIEW_START",
+                "chars=${text.length} backend=${backend.name} mode=${s.voiceMode}")
+            if (!backend.ready()) {
+                EventLog.e(ctx, EventLog.Tag.ENGINE, "PREVIEW_FAIL", "reason=backend_unavailable")
+                withContext(Dispatchers.Main) { done(false, backend.unavailableReason()) }
+                return@launch
+            }
+            val clean = if (s.siteNoise) SiteNoise.clean(text) else text
+            val (ok, err) = backend.synth(clean, paramsFor(s, clean), out)
+            EventLog.i(ctx, EventLog.Tag.ENGINE, if (ok) "PREVIEW_OK" else "PREVIEW_FAIL",
+                "ms=${System.currentTimeMillis() - t0} bytes=${out.length()} reason=${EventLog.safe(err)}")
+            withContext(Dispatchers.Main) { done(ok, if (ok) out.absolutePath else err) }
+        }
+    }
+
     fun cancelCurrent() {
         EventLog.i(ctx, EventLog.Tag.ENGINE, "CANCEL_CURRENT", "")
         EventLog.state("runner", "cancelling")

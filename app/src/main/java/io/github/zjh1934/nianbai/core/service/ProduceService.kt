@@ -38,6 +38,7 @@ class ProduceService : Service() {
     companion object {
         const val ACTION_STOP = "io.github.zjh1934.nianbai.STOP"
         const val ACTION_RESUME = "io.github.zjh1934.nianbai.RESUME"
+        const val ACTION_RETRY_FAILED = "io.github.zjh1934.nianbai.RETRY_FAILED"
         private const val CHANNEL = "nianbai_produce"
         private const val NOTIF_ID = 1001
         private const val RELAY_EVERY_MS = 60_000L
@@ -75,6 +76,13 @@ class ProduceService : Service() {
             ACTION_RESUME -> {
                 EventLog.i(this, EventLog.Tag.SVC, "NOTIF_ACTION", "action=resume")
                 repo.setStopped(false)
+            }
+            ACTION_RETRY_FAILED -> {
+                val n = repo.state.value.tasks.sumOf { t -> t.segs.count { it.state == TaskState.FAILED } }
+                repo.state.value.tasks.forEach { t ->
+                    if (t.segs.any { it.state == TaskState.FAILED }) repo.retryFailed(t.id)
+                }
+                EventLog.i(this, EventLog.Tag.SVC, "NOTIF_ACTION", "action=retry_failed failed=$n")
             }
         }
         startAsForeground()
@@ -165,6 +173,7 @@ class ProduceService : Service() {
             .setContentIntent(openAppPi())
         if (s.stopped) b.addAction(android.R.drawable.ic_media_play, "继续", pi(ACTION_RESUME, 2))
         else b.addAction(android.R.drawable.ic_media_pause, "停止", pi(ACTION_STOP, 1))
+        if (fails > 0) b.addAction(android.R.drawable.ic_media_ff, "重做失败 $fails", pi(ACTION_RETRY_FAILED, 5))
         return b.build()
     }
     private fun notifyProgress() {

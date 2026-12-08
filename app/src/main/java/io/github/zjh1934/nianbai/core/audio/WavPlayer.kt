@@ -44,6 +44,8 @@ class WavPlayer(
     private var queueId = ""
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tick: Job? = null
+    private var sleepJob: Job? = null
+    private var sleepUntil = 0L
     private val _ui = MutableStateFlow(PlaybackUi())
     val ui: StateFlow<PlaybackUi> = _ui
 
@@ -115,6 +117,35 @@ class WavPlayer(
         if (queueId.isNotEmpty()) ListenState.clear(ctx, queueId)
         stop()
     }
+    /** v0.6.0 · 播放列表点哪条播哪条。 */
+    fun playAt(index: Int) {
+        if (queue.isEmpty() || index !in queue.indices) return
+        idx = index
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_JUMP", "index=$idx")
+        playCurrent()
+    }
+    /** v0.6.0 · 睡眠定时：到点淡出式收尾（直接 pause 并清断点，不硬杀 MediaPlayer）。 */
+    fun setSleep(minutes: Int) {
+        sleepJob?.cancel(); sleepJob = null; sleepUntil = 0L
+        if (minutes <= 0) {
+            EventLog.i(ctx, EventLog.Tag.PLAY, "SLEEP_TIMER", "off")
+            return
+        }
+        sleepUntil = System.currentTimeMillis() + minutes * 60_000L
+        EventLog.i(ctx, EventLog.Tag.PLAY, "SLEEP_TIMER", "minutes=$minutes")
+        sleepJob = scope.launch {
+            while (isActive) {
+                delay(1000)
+                if (System.currentTimeMillis() < sleepUntil) continue
+                pause()
+                sleepJob = null; sleepUntil = 0L
+                EventLog.i(ctx, EventLog.Tag.PLAY, "SLEEP_TIMER_FIRED", "")
+                break
+            }
+        }
+    }
+    fun sleepLeftMs(): Long = if (sleepUntil <= 0L) 0L else
+        (sleepUntil - System.currentTimeMillis()).coerceAtLeast(0L)
     fun next() {
         if (queue.isEmpty()) return
         idx = (idx + 1) % queue.size
@@ -156,5 +187,5 @@ class WavPlayer(
         mp = null
         _ui.value = _ui.value.copy(playing = false)
     }
-    fun release() { stop(); scope.cancel() }
+    fun release() { sleepJob?.cancel(); stop(); scope.cancel() }
 }

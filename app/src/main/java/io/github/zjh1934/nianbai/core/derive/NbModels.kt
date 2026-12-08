@@ -70,6 +70,12 @@ data class NbState(
     val userPresetsStyle: String = "",          // 自建描述预设 · 风格 slot
     val onlyChapters: String = "",              // 勾章制作：逗号分隔的章名，空 = 全部
     val lastNotifAsk: Long = 0L,
+    val floatingBall: Boolean = false,      // 系统级悬浮球（需 SYSTEM_ALERT_WINDOW）
+    val ballAlpha: Float = 0.92f,
+    val ballSizeDp: Int = 52,
+    val denseView: Boolean = false,         // 任务页紧凑视图
+    val exportFormat: String = "wav",       // wav / m4a
+    val sleepMinutes: Int = 0,              // 睡眠定时（0 = 关）
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */

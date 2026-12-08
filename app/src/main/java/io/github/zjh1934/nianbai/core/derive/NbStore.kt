@@ -122,6 +122,26 @@ class NbRepository(private val ctx: Context) {
         EventLog.i(ctx, EventLog.Tag.TASK, "TASK_REMOVE", "id=${EventLog.hash(id)}")
         update { it.copy(tasks = it.tasks.filter { t -> t.id != id }) }
     }
+    /** v0.6.0 · 多选批量：一次 update 落盘，不逐条刷。 */
+    fun removeTasks(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        EventLog.i(ctx, EventLog.Tag.TASK, "TASK_BATCH_REMOVE", "count=${ids.size}")
+        update { it.copy(tasks = it.tasks.filterNot { t -> t.id in ids }) }
+    }
+    fun retryTasks(ids: Set<String>) {
+        if (ids.isEmpty()) return
+        EventLog.i(ctx, EventLog.Tag.TASK, "TASK_BATCH_RETRY", "count=${ids.size}")
+        update { st -> st.copy(tasks = st.tasks.map { t -> if (t.id !in ids) t else
+            t.copy(mergedWav = null, segs = t.segs.map { g -> if (g.state == TaskState.FAILED)
+                g.copy(state = TaskState.QUEUED, error = null, wav = null, attempts = 0) else g }) }) }
+    }
+    /** 备份恢复：整份替换真值并立刻落盘；不覆盖当前正在合成的 WAV 路径以外的东西。 */
+    fun importState(next: NbState) {
+        EventLog.w(ctx, EventLog.Tag.APP, "STATE_IMPORT",
+            "tasks=${next.tasks.size} books=${next.books.size}")
+        _state.value = next
+        persist(next)
+    }
     fun setParams(p: SynthParams) { noteSetting("params"); update { it.copy(params = p) } }
     fun setStopped(b: Boolean) = update {
         EventLog.i(ctx, EventLog.Tag.TASK, "STOP_TOGGLE", "stopped=$b")
@@ -174,6 +194,12 @@ class NbRepository(private val ctx: Context) {
         it.copy(onlyChapters = v)
     }
     fun setLastNotifAsk(v: Long) { noteSetting("lastNotifAsk"); update { it.copy(lastNotifAsk = v) } }
+    fun setFloatingBall(v: Boolean) { noteSetting("floatingBall"); update { it.copy(floatingBall = v) } }
+    fun setBallAlpha(v: Float) { noteSetting("ballAlpha"); update { it.copy(ballAlpha = v) } }
+    fun setBallSize(v: Int) { noteSetting("ballSizeDp"); update { it.copy(ballSizeDp = v) } }
+    fun setDenseView(v: Boolean) { noteSetting("denseView"); update { it.copy(denseView = v) } }
+    fun setExportFormat(v: String) { noteSetting("exportFormat"); update { it.copy(exportFormat = v) } }
+    fun setSleepMinutes(v: Int) { noteSetting("sleepMinutes"); update { it.copy(sleepMinutes = v) } }
     /** 按章名集合过滤队列：空集合 = 全部放行。只影响「接下来做谁」，不删任何数据。 */
     fun chapterAllowed(chapter: String?): Boolean {
         val only = _state.value.onlyChapters
@@ -220,6 +246,9 @@ class NbRepository(private val ctx: Context) {
                 put("voiceDims", s.voiceDims); put("userPresetsVoice", s.userPresetsVoice)
                 put("userPresetsStyle", s.userPresetsStyle); put("onlyChapters", s.onlyChapters)
                 put("lastNotifAsk", s.lastNotifAsk)
+                put("floatingBall", s.floatingBall); put("ballAlpha", s.ballAlpha.toDouble())
+                put("ballSizeDp", s.ballSizeDp); put("denseView", s.denseView)
+                put("exportFormat", s.exportFormat); put("sleepMinutes", s.sleepMinutes)
             }
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(root.toString()); tmp.renameTo(file)
@@ -277,6 +306,12 @@ class NbRepository(private val ctx: Context) {
                 userPresetsStyle = r.optString("userPresetsStyle", ""),
                 onlyChapters = r.optString("onlyChapters", ""),
                 lastNotifAsk = r.optLong("lastNotifAsk", 0L),
+                floatingBall = r.optBoolean("floatingBall", false),
+                ballAlpha = r.optDouble("ballAlpha", 0.92).toFloat(),
+                ballSizeDp = r.optInt("ballSizeDp", 52),
+                denseView = r.optBoolean("denseView", false),
+                exportFormat = r.optString("exportFormat", "wav").ifBlank { "wav" },
+                sleepMinutes = r.optInt("sleepMinutes", 0),
             )
         } catch (_: Throwable) { NbState() }
     }

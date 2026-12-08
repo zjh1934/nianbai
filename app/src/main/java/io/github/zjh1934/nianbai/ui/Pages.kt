@@ -19,6 +19,8 @@ import io.github.zjh1934.nianbai.core.tts.DescPresetStore
 import io.github.zjh1934.nianbai.core.tts.UserPreset
 import io.github.zjh1934.nianbai.core.diag.SynthErrors
 import io.github.zjh1934.nianbai.core.book.ReadingState
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import io.github.zjh1934.nianbai.core.tts.NativeTts
 import io.github.zjh1934.nianbai.core.tts.SynthParams
@@ -189,6 +191,10 @@ fun HomePage(
     onDelete: (NbTask) -> Unit,
     onRetry: (NbTask) -> Unit,
     onSegClick: (Int) -> Unit,
+    denseView: Boolean = false,
+    onDenseView: (Boolean) -> Unit = {},
+    onBatchRemove: (Set<String>) -> Unit = {},
+    onBatchRetry: (Set<String>) -> Unit = {},
 ) {
     val listState = rememberLazyListState()
     val tracker = remember(listState) { HomeScrollTracker(listState) }
@@ -197,6 +203,27 @@ fun HomePage(
     val snapPx = with(density) { 20.dp.toPx() }
     val bgColor = MaterialTheme.colorScheme.background
     var facet by remember { mutableStateOf(0) }
+    // v0.6.0 · G-5 补齐：长按进多选、选择坞批量重做/删除、六分面、紧凑视图。
+    var multi by remember { mutableStateOf(false) }
+    var selected by remember { mutableStateOf(setOf<String>()) }
+    val counts = listOf(
+        d.countAll,
+        d.countDoing,
+        d.tasks.count { t -> t.segs.any { g -> g.state == TaskState.QUEUED } },
+        d.countDone,
+        d.tasks.count { t -> t.origin == "gateway" || t.origin == "relay" || t.origin == "legacy" ||
+            t.scope == "远端请求" || t.scope == "局域网请求" },
+        d.countFailed,
+    )
+    val shown = when (facet) {
+        1 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.SYNTHESIZING } }
+        2 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.QUEUED } }
+        3 -> d.tasks.filter { t -> t.segs.isNotEmpty() && t.segs.all { g -> g.state == TaskState.DONE } }
+        4 -> d.tasks.filter { t -> t.origin == "gateway" || t.origin == "relay" || t.origin == "legacy" ||
+            t.scope == "远端请求" || t.scope == "局域网请求" }
+        5 -> d.tasks.filter { t -> t.segs.any { g -> g.state == TaskState.FAILED } }
+        else -> d.tasks
+    }
     var tailPx by remember { mutableStateOf(0) }
     val liftScope = rememberCoroutineScope()
 
@@ -270,7 +297,7 @@ fun HomePage(
                             alpha = 0.88f * liftState.floatValue
                         )
                     }
-            ) { FacetsRow(facet = facet, counts = Triple(d.countAll, d.countDoing, d.countDone), onFacet = { facet = it }) }
+            ) { FacetsRow(facet = facet, counts = counts, onFacet = { facet = it }) }
 
             // 容器满宽：白卡自己 16dp 内缩，滑开时动作盘从屏幕 x=0 贴边露出
             LazyColumn(
@@ -283,11 +310,38 @@ fun HomePage(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
-                    ) { Text("${d.countAll} 个任务", fontSize = 12.sp, color = Muted) }
+                    ) {
+                        Text("${shown.size} 个任务", fontSize = 12.sp, color = Muted)
+                        Spacer(Modifier.width(8.dp))
+                        SmallPill(if (denseView) "详细视图" else "紧凑视图") { onDenseView(!denseView) }
+                        Spacer(Modifier.width(6.dp))
+                        SmallPill(if (multi) "退出多选" else "多选") {
+                            multi = !multi; if (!multi) selected = emptySet()
+                        }
+                    }
+                }
+                if (multi) {
+                    item(key = "batch") {
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)
+                            .horizontalScroll(rememberScrollState()),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            SmallPill("全选 ${shown.size}") { selected = shown.map { it.id }.toSet() }
+                            Spacer(Modifier.width(6.dp))
+                            Text("已选 ${selected.size}", fontSize = 11.sp, color = BlueHi)
+                            Spacer(Modifier.width(6.dp))
+                            SmallPill("重做失败") {
+                                onBatchRetry(selected); selected = emptySet(); multi = false
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            SmallPill("删除选中") {
+                                onBatchRemove(selected); selected = emptySet(); multi = false
+                            }
+                        }
+                    }
                 }
 
-                items(d.tasks.size, key = { d.tasks[it].id }) { idx ->
-                    val task = d.tasks[idx]
+                items(shown.size, key = { shown[it].id }) { idx ->
+                    val task = shown[idx]
                     SwipeReveal(
                         startActions = listOf(
                             TbSwipeAction("播放", TbSwipeTone.Accent, showLabel = true) {
@@ -304,7 +358,12 @@ fun HomePage(
                         ),
                         coordinator = coordinator,
                         modifier = Modifier.padding(bottom = 8.dp)
-                    ) { TaskDemoRow(task = task, onToast = onToast, onRetry = onRetry) }
+                    ) { TaskDemoRow(
+                        task = task, onToast = onToast, onRetry = onRetry,
+                        dense = denseView, multi = multi, selected = task.id in selected,
+                        onToggle = { selected = if (task.id in selected) selected - task.id else selected + task.id },
+                        onLongPress = { multi = true; selected = selected + task.id },
+                    ) }
                 }
                 item(key = KEY_TAIL) { Spacer(Modifier.height(with(density) { tailPx.toDp() })) }
             }
@@ -324,13 +383,14 @@ fun HomePage(
  * 0.1.12 的三项「散着摆、对不齐」就是固定 22dp 居中条 + 18dp 间距 + 无线造成的。
  */
 @Composable
-private fun FacetsRow(facet: Int, counts: Triple<Int, Int, Int>, onFacet: (Int) -> Unit) {
+private fun FacetsRow(facet: Int, counts: List<Int>, onFacet: (Int) -> Unit) {
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
     val scroll = rememberScrollState()
     var viewport by remember { mutableIntStateOf(0) }
-    val tabs = listOf(Facet("全部", counts.first), Facet("合成中", counts.second),
-        Facet("已完成", counts.third))
+    // v0.6.0 · 骨架 §四 定的六分面（全部/合成中/排队/已完成/请求/失败），不再只有三项。
+    val labels = listOf("全部", "合成中", "排队", "已完成", "请求", "失败")
+    val tabs = labels.mapIndexed { i, l -> Facet(l, counts.getOrElse(i) { 0 }) }
     val n = tabs.size
     val lefts = remember(n) { mutableStateListOf<Int>().apply { repeat(n) { add(-1) } } }
     val widths = remember(n) { mutableStateListOf<Int>().apply { repeat(n) { add(0) } } }
@@ -420,8 +480,18 @@ private fun FacetsRow(facet: Int, counts: Triple<Int, Int, Int>, onFacet: (Int) 
 }
 
 /** 任务行：数据来自唯一真值 NbDerive，不再有演示书名/条数。 */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit, onRetry: (NbTask) -> Unit) {
+private fun TaskDemoRow(
+    task: NbTask,
+    onToast: (String) -> Unit,
+    onRetry: (NbTask) -> Unit,
+    dense: Boolean = false,
+    multi: Boolean = false,
+    selected: Boolean = false,
+    onToggle: () -> Unit = {},
+    onLongPress: () -> Unit = {},
+) {
     val done = task.segs.count { it.state == TaskState.DONE }
     val doing = task.segs.count { it.state == TaskState.SYNTHESIZING }
     val failed = task.segs.count { it.state == TaskState.FAILED }
@@ -432,21 +502,33 @@ private fun TaskDemoRow(task: NbTask, onToast: (String) -> Unit, onRetry: (NbTas
     Row(
         Modifier.fillMaxWidth()
             .padding(horizontal = 16.dp)
-            .height(72.dp)
+            .height(if (dense) 56.dp else 72.dp)
             .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .background(if (selected) BlueLo else MaterialTheme.colorScheme.surface)
             .border(0.5.dp, Hair, RoundedCornerShape(16.dp))
-            .clickable { onToast(task.title) }
+            .combinedClickable(
+                onClick = { if (multi) onToggle() else onToast(task.title) },
+                onLongClick = onLongPress,
+            )
             .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        if (multi) {
+            Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                .border(1.dp, if (selected) Blue else Hair, RoundedCornerShape(6.dp))
+                .background(if (selected) Blue else Color.Transparent),
+                contentAlignment = Alignment.Center) {
+                if (selected) Glyph(GlyphKind.CHECK, Color.White, 12.dp)
+            }
+            Spacer(Modifier.width(8.dp))
+        }
         Box(Modifier.size(42.dp).clip(RoundedCornerShape(11.dp))
             .background(Color(0xFFF1F3F6)), contentAlignment = Alignment.Center) {
             Glyph(if (task.bookTitle != null) GlyphKind.FILE else GlyphKind.CLIPBOARD, Muted, 22.dp)
         }
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text(task.title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+            Text(task.title, fontSize = if (dense) 12.sp else 14.sp, fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1,
                 overflow = TextOverflow.Ellipsis)
             Spacer(Modifier.height(4.dp))
@@ -596,7 +678,7 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int
 
 /** ② 调音台：音色三模式 / 九个预设音色 / 描述预设 / 九项采样参数 / 朗读语义，全部真接。 */
 @Composable
-fun MixerPage(repo: NbRepository, onToast: (String) -> Unit) {
+fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Unit = {}) {
     val state by repo.state.collectAsState()
     val p = state.params
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -836,8 +918,9 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit) {
         Spacer(Modifier.height(12.dp))
         Row {
             SmallPill("试听一句") {
-                repo.addTask("风雪山神庙那一日，雪下得正紧。", state.scope)
-                onToast("已加入试听任务")
+                // v0.6.0：不建任务、不进队列，用当前调音台全部参数立刻合成一句并播放。
+                onPreview()
+                onToast("正在用当前设置试听一句…")
             }
             Spacer(Modifier.width(8.dp))
             SmallPill("保存调音台") {
@@ -914,6 +997,11 @@ fun MorePage(
     onPullRelay: () -> Unit,
     onUploadLog: () -> Unit,
     onUploadLogImage: () -> Unit,
+    onBackup: (Boolean) -> Unit = {},
+    onRestore: () -> Unit = {},
+    onExportM4a: () -> Unit = {},
+    onPing: () -> Unit = {},
+    onReplay: (String) -> Unit = {},
     version: String = "0",
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -958,10 +1046,14 @@ fun MorePage(
             FieldLine("远端 Token（可空）", remoteToken) { remoteToken = it }
             FieldLine("局域网请求 · HTTP 地址", lanUrl) { lanUrl = it }
             Spacer(Modifier.height(6.dp))
-            SmallPill("保存地址") {
-                repo.setRemote(state.remote.copy(url = remoteUrl.trim(), token = remoteToken.trim()))
-                repo.setLan(state.lan.copy(url = lanUrl.trim()))
-                onToast("地址已保存")
+            Row {
+                SmallPill("保存地址") {
+                    repo.setRemote(state.remote.copy(url = remoteUrl.trim(), token = remoteToken.trim()))
+                    repo.setLan(state.lan.copy(url = lanUrl.trim()))
+                    onToast("地址已保存")
+                }
+                Spacer(Modifier.width(8.dp))
+                SmallPill("测一下连通") { onPing() }
             }
         }
         GroupLabel("本机网关（默认关，开了才监听）")
@@ -1003,10 +1095,17 @@ fun MorePage(
             Spacer(Modifier.height(8.dp))
             if (gw.isEmpty()) Text("这一列还没有请求", fontSize = 12.sp, color = Muted)
             else gw.forEach { e ->
-                Row(Modifier.fillMaxWidth().clickable { onCopy(e.text) }.padding(vertical = 6.dp)) {
+                Row(Modifier.fillMaxWidth().clickable { onCopy(e.text) }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
                     Text(e.text.take(28).replace('\n', ' '), fontSize = 12.sp,
                         color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
                     Text("${e.text.length} 字", fontSize = 10.sp, color = Muted)
+                    Spacer(Modifier.width(8.dp))
+                    Box(Modifier.clip(RoundedCornerShape(8.dp)).background(BlueLo)
+                        .clickable { onReplay(e.text); onToast("这条已重新加进队列") }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)) {
+                        Text("重放", fontSize = 10.sp, color = BlueHi)
+                    }
                 }
             }
             if (gw.isNotEmpty()) {
@@ -1028,6 +1127,18 @@ fun MorePage(
             }
             Spacer(Modifier.height(8.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("睡眠定时", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf(0, 10, 20, 30, 60).forEach { v ->
+                    Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.sleepMinutes == v) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setSleepMinutes(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text(if (v == 0) "关" else "${v}分", fontSize = 11.sp,
+                            color = if (state.sleepMinutes == v) BlueHi else Muted)
+                    }
+                }
+            }
+            Spacer(Modifier.height(8.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("倍速", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
                 listOf(0.75f, 1f, 1.25f, 1.5f, 2f).forEach { v ->
                     Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
@@ -1042,6 +1153,44 @@ fun MorePage(
         SoftCard(Modifier.fillMaxWidth()) {
             ToggleRow("低电保护（<20% 只拦本地电子书制作）", state.lowBatteryGuard) { repo.setLowBatteryGuard(it) }
             ToggleRow("冷启动自动续跑没做完的块", state.autoResume) { repo.setAutoResume(it) }
+            ToggleRow("系统悬浮球（显示实时块数，需授权）", state.floatingBall) { repo.setFloatingBall(it) }
+            if (state.floatingBall) {
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("球大小", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                    listOf(40, 52, 64).forEach { v ->
+                        Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (state.ballSizeDp == v) BlueLo else MaterialTheme.colorScheme.background)
+                            .clickable { repo.setBallSize(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Text("${v}dp", fontSize = 11.sp,
+                                color = if (state.ballSizeDp == v) BlueHi else Muted)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("透明度", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                    listOf(0.6f, 0.8f, 1f).forEach { v ->
+                        Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                            .background(if (state.ballAlpha == v) BlueLo else MaterialTheme.colorScheme.background)
+                            .clickable { repo.setBallAlpha(v) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                            Text("${(v * 100).toInt()}%", fontSize = 11.sp,
+                                color = if (state.ballAlpha == v) BlueHi else Muted)
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("导出格式", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
+                listOf("wav" to "WAV", "m4a" to "M4A（AAC）").forEach { (k, n) ->
+                    Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(if (state.exportFormat == k) BlueLo else MaterialTheme.colorScheme.background)
+                        .clickable { repo.setExportFormat(k) }.padding(horizontal = 8.dp, vertical = 6.dp)) {
+                        Text(n, fontSize = 11.sp, color = if (state.exportFormat == k) BlueHi else Muted)
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text("主题", fontSize = 12.sp, color = Muted, modifier = Modifier.width(80.dp))
                 listOf("跟随系统", "浅色", "深色").forEachIndexed { i, n ->
@@ -1073,6 +1222,10 @@ fun MorePage(
             MoreRow("上传诊断日志（带一张截图）") { onUploadLogImage() }
             MoreRow("选导出目录") { onPickExportTree() }
             MoreRow("导出章成品到已选目录") { onExportAudio() }
+            MoreRow("导出章成品为 M4A（AAC）") { onExportM4a() }
+            MoreRow("备份到 zip（含音频 WAV）") { onBackup(true) }
+            MoreRow("备份到 zip（不含音频）") { onBackup(false) }
+            MoreRow("从 zip 恢复 / 导入老听本导出包") { onRestore() }
             MoreRow("拉取一次中继请求") { onPullRelay() }
             MoreRow("检查更新（只读公开订阅）") { onCheckUpdate() }
             MoreRow("关于念白") { onOpenAbout() }
@@ -1293,16 +1446,19 @@ fun ChapterHubPage(
  * 代价是不能跨多段连续拖选，阅读进度按「书名|章名」记段号。
  */
 @Composable
-fun ReadPage(task: NbTask, onClose: () -> Unit) {
+fun ReadPage(task: NbTask, onClose: () -> Unit, onToast: (String) -> Unit = {}) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
-    val key = "${task.bookTitle ?: task.title}|${task.chapter ?: "正文"}"
+    val book = task.bookTitle ?: task.title
+    val chapter = task.chapter ?: "正文"
+    val key = "$book|$chapter"
     val start = ReadingState.get(ctx, key)
     val scroll = rememberScrollState(start * 90)
+    val scope = rememberCoroutineScope()
+    var marks by remember { mutableStateOf(ReadingState.bookmarks(ctx, book)) }
     val paras = task.fullText.split(Regex("\\n{1,}")).filter { it.isNotBlank() }
-    LaunchedEffect(scroll.value) {
-        val para = (scroll.value / 90).coerceIn(0, paras.lastIndex.coerceAtLeast(0))
-        ReadingState.save(ctx, key, para)
-    }
+    fun curPara(): Int = (scroll.value / 90).coerceIn(0, paras.lastIndex.coerceAtLeast(0))
+    LaunchedEffect(scroll.value) { ReadingState.save(ctx, key, curPara()) }
+    fun refreshMarks() { marks = ReadingState.bookmarks(ctx, book) }
     Column(Modifier.fillMaxSize().padding(horizontal = 16.dp)
         .verticalScroll(scroll).padding(bottom = 96.dp)) {
         Spacer(Modifier.height(14.dp))
@@ -1316,10 +1472,40 @@ fun ReadPage(task: NbTask, onClose: () -> Unit) {
                 color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f), maxLines = 1)
             Text("${paras.size} 段", fontSize = 11.sp, color = Muted)
         }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically) {
+            SmallPill("加书签") {
+                ReadingState.addBookmark(ctx, book, chapter, curPara())
+                refreshMarks(); onToast("第 ${curPara() + 1} 段已加书签")
+            }
+            Spacer(Modifier.width(6.dp))
+            SmallPill("往后 20 段") {
+                scope.launch { scroll.animateScrollTo((curPara() + 20).coerceAtMost(paras.lastIndex) * 90) }
+            }
+            marks.forEach { m ->
+                Spacer(Modifier.width(6.dp))
+                Box(Modifier.clip(RoundedCornerShape(10.dp)).background(BlueLo)
+                    .clickable {
+                        scope.launch { scroll.animateScrollTo(m.para * 90) }
+                        onToast("跳到「${m.chapter}」第 ${m.para + 1} 段")
+                    }.padding(horizontal = 9.dp, vertical = 6.dp)) {
+                    Text("${m.chapter.take(4)}·${m.para + 1}", fontSize = 10.sp,
+                        color = BlueHi, maxLines = 1)
+                }
+                Spacer(Modifier.width(3.dp))
+                Text("×", fontSize = 12.sp, color = Muted,
+                    modifier = Modifier.clickable {
+                        ReadingState.removeBookmark(ctx, book, m.chapter, m.para)
+                        refreshMarks()
+                    })
+            }
+            if (marks.isEmpty()) Text("还没有书签", fontSize = 10.sp, color = Muted)
+        }
         Spacer(Modifier.height(12.dp))
-        paras.forEach { para ->
+        paras.forEachIndexed { i, para ->
             SelectionContainer {
-                Text(para.trim(), fontSize = 15.sp, lineHeight = 26.sp,
+                Text("${i + 1}.  ${para.trim()}", fontSize = 15.sp, lineHeight = 26.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp))
             }

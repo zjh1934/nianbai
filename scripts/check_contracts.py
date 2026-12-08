@@ -32,19 +32,21 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 22' not in g:
-    errs.append('versionCode 未递增到 22')
+if 'versionCode = 23' not in g:
+    errs.append('versionCode 未递增到 23')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.5.0':
-    errs.append('版本号不是 0.5.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.6.0':
+    errs.append('版本号不是 0.6.0')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
                'OrbFanLayer', 'ComposeSheet', 'BrowseOverlay']:
     if anchor not in main:
         errs.append('壳层缺 ' + anchor)
-for dead in ['TasksPage', 'PlayerOverlay', 'onPlayer', 'pasteIntoHomeBox',
+# v0.6.0：右上角全屏播放器按骨架 §三接回来了，旧的独立 PlayerOverlay / onPlayer
+# 仍禁止，但不能用裸子串（FullPlayerOverlay / onOpenPlayer 里含这些字符）。
+for dead in ['TasksPage', 'fun PlayerOverlay(', 'pasteIntoHomeBox',
              'onPlayer = { showOverlay("player") }']:
     if dead in main:
         errs.append('壳层残留旧 IA ' + dead)
@@ -143,19 +145,19 @@ if 'overlay == "compose"' not in main or 'onToast = { toast(it) }' not in main:
     errs.append('ComposeSheet 调用漏了 onToast')
 
 
-# 导航 IA（12-08 00:11 截图）：任务 Tab 换成播放器，右上角播放器砍掉
+# 导航 IA：任务 Tab 换成播放器 Tab；v0.6.0 起右上角按骨架 §三补回全屏播放器覆盖层
 if 'val labels = listOf("合成", "调音台", "播放器", "更多")' not in chrome:
     errs.append('底部第 1 个 Tab 没改成「合成」')
 if 'GlyphKind.HOME, GlyphKind.MIXER, GlyphKind.PLAY, GlyphKind.MORE' not in chrome:
     errs.append('播放器 Tab 图标没换成 PLAY')
-for dead in ['onPlayer', '右上角：内置播放器', 'PlayerOverlay',
+for dead in ['右上角：内置播放器', 'fun PlayerOverlay(',
              '右上角进入的全屏播放器']:
     if dead in chrome:
         errs.append('右上角播放器/覆盖层残留 ' + dead)
 if 'fun PlayerPage(' not in chrome:
     errs.append('缺整页播放器 PlayerPage')
-if '2 -> PlayerPage(' not in main:
-    errs.append('第 3 个 Tab 没指向 PlayerPage')
+if '2 -> playerContent()' not in main or 'val playerContent: @Composable () -> Unit' not in main:
+    errs.append('第 3 个 Tab 没指向共用播放器内容')
 
 if 'ScopeSwitchSheet' not in chrome:
     errs.append('缺切换来源底部 Sheet')
@@ -235,7 +237,8 @@ if 'return (room - end).coerceAtLeast(0) + LIFT_HEADROOM_PX' not in pages:
     errs.append('tailNeed 没把 headroom 加进补白')
 if 'return (room - end).coerceAtLeast(0)\n' in pages:
     errs.append('tailNeed 又退回「刚好铺满视口」的写法')
-if 'items(d.tasks.size' not in pages:
+# v0.6.0 起列表按六分面过滤成 shown，仍必须接真实任务数据
+if 'items(shown.size' not in pages and 'items(d.tasks.size' not in pages:
     errs.append('下半列表没接真实任务数据')
 
 
@@ -569,7 +572,65 @@ if 'version = VER' not in main: errs.append('MorePage 版本号还写死')
 if 'EventLog.filtered(ctx, 0)' in (core / 'diag/LogUpload.kt').read_text(encoding='utf-8'):
     errs.append('上传还在用旧的纯文本筛选，没带完整导出')
 
+# ── v0.6.0：把骨架里一直欠着的功能一次接齐（本轮新增判据） ──
+for f in ['backup/BackupIO.kt', 'audio/M4aEncoder.kt', 'service/FloatingBallService.kt']:
+    if not (core / f).is_file(): errs.append('v0.6.0 缺 ' + f)
+bk = (core / 'backup/BackupIO.kt').read_text(encoding='utf-8')
+for a in ['fun export(', 'fun restore(', 'fun preview(', 'legacyToState(',
+          'nianbai_state.pre-restore.json', 'audio/', 'ZipInputStream', 'ZipOutputStream']:
+    if a not in bk: errs.append('备份通道缺 ' + a)
+m4 = (core / 'audio/M4aEncoder.kt').read_text(encoding='utf-8')
+for a in ['MediaCodec.createEncoderByType', 'MediaMuxer', 'AACObjectLC', 'fun head(',
+          'M4A_ENCODE_OK', 'M4A_ENCODE_FAIL']:
+    if a not in m4: errs.append('M4A 转码缺 ' + a)
+ball = (core / 'service/FloatingBallService.kt').read_text(encoding='utf-8')
+for a in ['TYPE_APPLICATION_OVERLAY', 'canDrawOverlays', 'BALL_SHOW', 'BALL_TAP',
+          'action=retry', 'action=open_app', 'updateViewLayout', 'ballAlpha']:
+    if a not in ball: errs.append('悬浮球缺 ' + a)
+for a in ['SYSTEM_ALERT_WINDOW', '.core.service.FloatingBallService']:
+    if a not in mf: errs.append('Manifest 没接悬浮球 ' + a)
+m6 = (core / 'derive/NbModels.kt').read_text(encoding='utf-8')
+for a in ['floatingBall', 'ballAlpha', 'ballSizeDp', 'denseView', 'exportFormat', 'sleepMinutes']:
+    if a not in m6: errs.append('NbState 缺字段 ' + a)
+st = (core / 'derive/NbStore.kt').read_text(encoding='utf-8')
+for a in ['fun removeTasks(', 'fun retryTasks(', 'fun importState(', 'setFloatingBall(',
+          'setBallAlpha(', 'setBallSize(', 'setDenseView(', 'setExportFormat(', 'setSleepMinutes(']:
+    if a not in st: errs.append('仓库缺批量/新设置 ' + a)
+for a in ['val labels = listOf("全部", "合成中", "排队", "已完成", "请求", "失败")',
+          'combinedClickable(', 'onBatchRemove(', 'onBatchRetry(', 'denseView',
+          'onPreview()', 'fun curPara()', 'ReadingState.addBookmark(',
+          'onBackup: (Boolean) -> Unit', 'onExportM4a:', 'onPing:', 'onReplay:',
+          '睡眠定时', '导出格式', '系统悬浮球', '备份到 zip']:
+    if a not in pages: errs.append('Pages 没接 v0.6.0 ' + a)
+for a in ['onOpenPlayer: () -> Unit', 'fun FullPlayerOverlay(', 'onJump: (Int) -> Unit',
+          'sleepLeftMs: Long', 'books: List<BookEntry>', 'onOpenBook: (String) -> Unit']:
+    if a not in chrome: errs.append('Chrome 没接 v0.6.0 ' + a)
+for a in ['CreateDocument("application/zip")', 'OpenDocument()', 'BackupIO.preview(',
+          'BackupIO.restore(', 'FloatingBallService.canDraw', 'ACTION_MANAGE_OVERLAY_PERMISSION',
+          'fun previewOnce()', 'fun pingEndpoints()', 'RemoteClient.ping(',
+          'val playerContent:', 'FullPlayerOverlay(open = overlay == "player"',
+          'onJump = { player.playAt(it) }', 'setSleep(state.sleepMinutes)',
+          'exportAudio("m4a")', 'onExportAudio = { exportAudio() }', 'onReplay =',
+          'onToast = { toast(it) })']:
+    if a not in main: errs.append('MainActivity 没接 v0.6.0 ' + a)
+wp = (core / 'audio/WavPlayer.kt').read_text(encoding='utf-8')
+for a in ['fun playAt(', 'fun setSleep(', 'SLEEP_TIMER_FIRED']:
+    if a not in wp: errs.append('播放器缺 ' + a)
+sr6 = (core / 'tts/SynthRunner.kt').read_text(encoding='utf-8')
+for a in ['fun preview(', 'PREVIEW_START', 'PREVIEW_OK', 'PREVIEW_FAIL']:
+    if a not in sr6: errs.append('试听没真做 ' + a)
+rc = (core / 'request/RemoteClient.kt').read_text(encoding='utf-8')
+if 'fun ping(' not in rc: errs.append('缺地址连通性探测')
+ae = (core / 'audio/AudioExport.kt').read_text(encoding='utf-8')
+if 'format: String = "wav"' not in ae or 'M4aEncoder.encode' not in ae:
+    errs.append('导出没接 M4A')
+ps6 = (core / 'service/ProduceService.kt').read_text(encoding='utf-8')
+if 'ACTION_RETRY_FAILED' not in ps6: errs.append('通知缺重做失败块')
+rd = (core / 'book/ReadingState.kt').read_text(encoding='utf-8')
+for a in ['fun bookmarks(', 'fun addBookmark(', 'fun removeBookmark(']:
+    if a not in rd: errs.append('阅读书签缺 ' + a)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.5.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.6.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

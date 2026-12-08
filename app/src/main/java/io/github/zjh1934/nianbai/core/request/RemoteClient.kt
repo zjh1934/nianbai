@@ -10,6 +10,25 @@ import java.net.URL
 /** 远端请求 / 局域网请求：只向用户在「更多」里填的那个 endpoint 出站，零其他网络行为。 */
 object RemoteClient {
     data class Outcome(val ok: Boolean, val error: String? = null)
+    data class Ping(val ok: Boolean, val http: Int, val ms: Long, val detail: String)
+
+    /** v0.6.0 · 填完地址先测一下：只发一个 GET，不合成、不落正文。 */
+    fun ping(ep: Endpoint): Ping {
+        if (ep.url.isBlank()) return Ping(false, 0, 0, "还没填服务地址")
+        var conn: HttpURLConnection? = null
+        val t0 = System.currentTimeMillis()
+        return try {
+            conn = (URL(ep.url).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 8_000; readTimeout = 12_000
+                if (ep.token.isNotBlank()) setRequestProperty("Authorization", "Bearer ${ep.token}")
+            }
+            val code = conn.responseCode
+            Ping(code in 200..499, code, System.currentTimeMillis() - t0,
+                if (code in 200..299) "服务可达" else "服务返回 HTTP $code（能连上，未必支持 GET）")
+        } catch (t: Throwable) {
+            Ping(false, 0, System.currentTimeMillis() - t0, t.javaClass.simpleName)
+        } finally { conn?.disconnect() }
+    }
 
     fun synthesize(ep: Endpoint, text: String, p: SynthParams, out: File): Outcome {
         if (ep.url.isBlank()) return Outcome(false, "还没填服务地址")

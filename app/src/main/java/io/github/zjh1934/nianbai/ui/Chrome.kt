@@ -135,6 +135,7 @@ fun AppTopBar(
     onScopeClick: () -> Unit,
     stopped: Boolean,
     onToggleStop: () -> Unit,
+    onOpenPlayer: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Row(
@@ -160,6 +161,15 @@ fun AppTopBar(
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
         }
         Spacer(Modifier.weight(1f))
+        // v0.6.0 · 骨架 §三：四个页面都能进的全屏播放器，入口常驻右上角。
+        Box(
+            Modifier.size(30.dp).clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surface)
+                .border(0.5.dp, Hair, CircleShape)
+                .clickable { onOpenPlayer() },
+            contentAlignment = Alignment.Center
+        ) { Glyph(GlyphKind.PLAY, BlueHi, 14.dp) }
+        Spacer(Modifier.width(8.dp))
         // 常驻停止 / 继续：一个状态切换键，与来源胶囊同一行并排。
         Box(
             Modifier.height(30.dp)
@@ -831,7 +841,14 @@ fun SmallPill(label: String, onClick: () -> Unit) {
 
 /** 长按扇形「下面」那项进入的独立入口：浏览文件 → 导入电子书（系统文件选择器）。 */
 @Composable
-fun BrowseOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit, onPick: () -> Unit = {}) {
+fun BrowseOverlay(
+    open: Boolean,
+    onClose: () -> Unit,
+    onToast: (String) -> Unit,
+    onPick: () -> Unit = {},
+    books: List<BookEntry> = emptyList(),
+    onOpenBook: (String) -> Unit = {},
+) {
     if (!open) return
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
         Column(
@@ -850,8 +867,31 @@ fun BrowseOverlay(open: Boolean, onClose: () -> Unit, onToast: (String) -> Unit,
                         .padding(horizontal = 14.dp, vertical = 8.dp)
                 ) { Text("返回", fontSize = 13.sp, color = Muted) }
             }
-            Spacer(Modifier.height(24.dp))
-            SoftCardPlaceholder()
+            Spacer(Modifier.height(20.dp))
+            // v0.6.0 · 不再是空壳占位：列出已导入的书、章数、进目录页。
+            SoftCard(Modifier.fillMaxWidth()) {
+                Text("书架（${books.size} 本）", fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = MaterialTheme.colorScheme.onSurface)
+                Spacer(Modifier.height(8.dp))
+                if (books.isEmpty()) {
+                    Text("还没有导入过书。点下面「浏览文件」挑一本 txt / epub。",
+                        fontSize = 12.sp, color = Muted)
+                } else books.forEach { b ->
+                    Row(Modifier.fillMaxWidth().clickable { onClose(); onOpenBook(b.title) }
+                        .padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Glyph(GlyphKind.FILE, BlueHi, 18.dp)
+                        Spacer(Modifier.width(10.dp))
+                        Column(Modifier.weight(1f)) {
+                            Text(b.title, fontSize = 13.sp,
+                                color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                            Text("${b.chapterCount} 章 · ${java.text.SimpleDateFormat("MM-dd",
+                                java.util.Locale.US).format(java.util.Date(b.importedAt))} 导入",
+                                fontSize = 10.sp, color = Muted)
+                        }
+                        Text("目录 ›", fontSize = 11.sp, color = BlueHi)
+                    }
+                }
+            }
             Spacer(Modifier.height(20.dp))
             Box(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp))
@@ -905,6 +945,9 @@ fun PlayerPage(
     onMode: (Int) -> Unit,
     onSpeed: (Float) -> Unit,
     onToast: (String) -> Unit,
+    onJump: (Int) -> Unit = {},
+    sleepMinutes: Int = 0,
+    sleepLeftMs: Long = 0L,
 ) {
     val tracks = d.tasks.flatMap { t ->
         if (t.mergedWav != null) listOf(t.title)
@@ -970,14 +1013,22 @@ fun PlayerPage(
                 }
             }
         }
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(14.dp))
+        if (sleepMinutes > 0) {
+            val left = sleepLeftMs / 1000
+            Text("睡眠定时 %02d:%02d 后暂停".format(left / 60, left % 60),
+                fontSize = 11.sp, color = BlueHi)
+            Spacer(Modifier.height(8.dp))
+        }
         SmallPill("从头播放全部") { if (tracks.isEmpty()) onToast("还没有音频") else onPlayAll() }
         Spacer(Modifier.height(16.dp))
         Text("播放列表", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(8.dp))
         tracks.take(30).forEachIndexed { i, name ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .clickable { onJump(i) }, verticalAlignment = Alignment.CenterVertically) {
                 Text(if (i == ui.index) "▶" else "${i + 1}", fontSize = 11.sp,
                     color = if (i == ui.index) BlueHi else Muted, modifier = Modifier.width(28.dp))
                 Text(name, fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
@@ -1097,6 +1148,38 @@ fun MiniPlayerBar(
                 .clickable { onClose() }, contentAlignment = Alignment.Center) {
                 Text("×", fontSize = 15.sp, color = Muted)
             }
+        }
+    }
+}
+
+
+/**
+ * v0.6.0 · 全屏播放器覆盖层（骨架 §三「四个页面都能进」）。
+ * 右上角常驻入口点开；内容仍是同一份 PlaybackUi 驱动的 PlayerPage，
+ * 不另起一套播放状态；返回优先级里排在最前，收起后回到原来的 Tab。
+ */
+@Composable
+fun FullPlayerOverlay(
+    open: Boolean,
+    onClose: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    if (!open) return
+    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
+        .statusBarsPadding().navigationBarsPadding()) {
+        Column(Modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("全屏播放器", fontSize = 15.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+                Box(Modifier.clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(0.5.dp, Hair, RoundedCornerShape(14.dp))
+                    .clickable { onClose() }.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                    Text("收起", fontSize = 12.sp, color = Muted)
+                }
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) { content() }
         }
     }
 }
