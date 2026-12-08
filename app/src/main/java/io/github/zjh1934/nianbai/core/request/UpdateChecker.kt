@@ -6,9 +6,10 @@ import java.net.HttpURLConnection
 import java.net.URL
 
 /**
- * v0.3.0 · 应用内检查更新（对照老听本 UpdateChecker.kt 语义重写）。
- * 只读固定公开订阅、24h 节流、手析第一个 entry，不下载不安装、零凭据零设备标识。
- * 标题「念白 v0.3.0」带中文前缀，必须只抽 v?数字(.数字)+ 再比，别把整串当版本号。
+ * v0.7.0 · 老听本 UpdateChecker 五态语义重写（原本只返回「有/没有新版本」）。
+ * 五态：检查中 / 已是最新 / 有新版本 / 已跳过 / 失败，且区分「来自缓存」。
+ * R440 的 staleByUpgrade：缓存版本落后于已装版本（覆盖升级后还挂着旧订阅缓存）
+ * 时强制重查，别让「已是最新」骗人。24h 节流、只读公开订阅、零凭据零设备标识。
  */
 object UpdateChecker {
     const val FEED = "https://raw.githubusercontent.com/zjh1934/nianbai-apk/main/updates.atom"
@@ -17,7 +18,16 @@ object UpdateChecker {
     private val VER = Regex("""v?\d+(?:\.\d+)+""")
     private val TITLE = Regex("""<entry>.*?<title>(.*?)</title>""", RegexOption.DOT_MATCHES_ALL)
     private val ENC = Regex("""href=[\x22]([^\x22]*\.apk)[\x22]""")
+
     data class Info(val version: String, val url: String, val fromCache: Boolean)
+    sealed class State {
+        object Checking : State()
+        data class Latest(val version: String, val fromCache: Boolean) : State()
+        data class Available(val info: Info, val fromCache: Boolean) : State()
+        data class Skipped(val version: String) : State()
+        data class Failed(val reason: String) : State()
+    }
+
     private fun sp(c: Context) = c.getSharedPreferences(SP, Context.MODE_PRIVATE)
     fun compare(a: String, b: String): Int {
         fun parts(s: String): List<Int>? {
@@ -33,15 +43,38 @@ object UpdateChecker {
         return 0
     }
     fun cached(c: Context): String = sp(c).getString("version", "") ?: ""
-    fun check(c: Context, current: String, force: Boolean = false): Info? {
+    fun lastCheckedAt(c: Context): Long = sp(c).getLong("at", 0L)
+    fun skipped(c: Context): String = sp(c).getString("skipped", "") ?: ""
+    fun skip(c: Context, version: String) = sp(c).edit().putString("skipped", version).apply()
+    fun clearSkip(c: Context) = sp(c).edit().remove("skipped").apply()
+    fun shouldAutoCheck(c: Context): Boolean =
+        System.currentTimeMillis() - lastCheckedAt(c) >= THROTTLE
+
+    private fun stateFrom(c: Context, v: String, url: String, current: String,
+                          fromCache: Boolean, respectSkip: Boolean): State {
+        val cmp = compare(current, v)
+        if (respectSkip && cmp < 0 && skipped(c) == v) return State.Skipped(v)
+        return if (cmp < 0) State.Available(Info(v, url, fromCache), fromCache)
+            else State.Latest(v, fromCache)
+    }
+
+    /** 兼容旧调用：有新版本返回 Info，否则 null。 */
+    fun check(c: Context, current: String, force: Boolean = false): Info? = when (val s = checkState(c, current, force)) {
+        is State.Available -> s.info
+        else -> null
+    }
+
+    fun checkState(c: Context, current: String, force: Boolean = false): State {
         val t0 = System.currentTimeMillis()
-        EventLog.i(c, EventLog.Tag.NET, "UPDATE_CHECK", "force=$force current=$current")
-        if (!force && System.currentTimeMillis() - sp(c).getLong("at", 0L) < THROTTLE) {
-            EventLog.d(c, EventLog.Tag.NET, "UPDATE_THROTTLED", "cache=${cached(c)} policy=24h")
-            val v = cached(c)
-            if (v.isNotEmpty() && compare(current, v) < 0) return Info(v, sp(c).getString("url", "") ?: "", true)
-            return null
-        }
+        EventLog.i(c, EventLog.Tag.NET, "UPDATE_CHECK", "force=$force current=$current state=checking")
+        val cacheV = cached(c)
+        val cacheUrl = sp(c).getString("url", "") ?: ""
+        // 覆盖升级后缓存还挂着更旧的版本 → 强制重查，别拿旧缓存当「已是最新」
+        val staleByUpgrade = cacheV.isNotEmpty() && compare(cacheV, current) < 0
+        if (!force && cacheV.isNotEmpty() && !shouldAutoCheck(c) && !staleByUpgrade)
+            return stateFrom(c, cacheV, cacheUrl, current, true, true).also {
+                EventLog.d(c, EventLog.Tag.NET, "UPDATE_THROTTLED", "cache=$cacheV policy=24h")
+            }
         var conn: HttpURLConnection? = null
         return try {
             conn = (URL(FEED).openConnection() as HttpURLConnection).apply {
@@ -52,23 +85,28 @@ object UpdateChecker {
             EventLog.d(c, EventLog.Tag.NET, "UPDATE_HTTP", "http=$code ms=${System.currentTimeMillis() - t0}")
             if (code !in 200..299) {
                 EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "http=$code")
-                return null
+                State.Failed("订阅源返回 HTTP $code")
+            } else {
+                val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+                val raw = TITLE.find(body)?.groupValues?.get(1) ?: run {
+                    EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=no_title")
+                    return State.Failed("订阅源里没认出版本标题")
+                }
+                val v = VER.find(raw)?.value ?: run {
+                    EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=bad_version")
+                    return State.Failed("订阅源版本格式不对")
+                }
+                val url = ENC.find(body)?.groupValues?.get(1) ?: ""
+                sp(c).edit().putString("version", v).putString("url", url)
+                    .putLong("at", System.currentTimeMillis()).apply()
+                val cmp = compare(current, v)
+                EventLog.i(c, EventLog.Tag.NET, "UPDATE_RESULT",
+                    "latest=$v cmp=$cmp staleByUpgrade=$staleByUpgrade ms=${System.currentTimeMillis() - t0}")
+                stateFrom(c, v, url, current, false, true)
             }
-            val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            val raw = TITLE.find(body)?.groupValues?.get(1) ?: run {
-                EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=no_title"); return null }
-            val v = VER.find(raw)?.value ?: run {
-                EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=bad_version"); return null }
-            val url = ENC.find(body)?.groupValues?.get(1) ?: ""
-            sp(c).edit().putString("version", v).putString("url", url)
-                .putLong("at", System.currentTimeMillis()).apply()
-            val cmp = compare(current, v)
-            EventLog.i(c, EventLog.Tag.NET, "UPDATE_RESULT",
-                "latest=$v cmp=$cmp ms=${System.currentTimeMillis() - t0}")
-            if (cmp < 0) Info(v, url, false) else null
         } catch (t: Throwable) {
             EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "err=${t.javaClass.simpleName}")
-            null
+            State.Failed(t.javaClass.simpleName)
         } finally { conn?.disconnect() }
     }
 }

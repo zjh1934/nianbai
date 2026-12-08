@@ -16,12 +16,15 @@ import java.util.Locale
 /**
  * v0.4.0 · 上传诊断日志（对照老听本 core/LogUpload / LogUploadImages 语义重写）。
  * 复用「跨网中继」里填的仓库与 Token；正文是脱敏摘要 + 24h 日志，不含正文/书名/Token。
- * 可带一张图：长边 1080、JPEG q82 起、目标 320KB，绝不自动上传，用户点一次才发。
- * 单次会话上限 16MiB 由「只带一张」天然满足。
+ * v0.7.0：老听本 LogUploadImages 的多图语义接回来 —— 最多 3 张、每张长边 1080、
+ * JPEG q82 起、目标 320KB、注释各 120 字；单次会话总预算 16MiB。绝不自动上传，
+ * 用户点一次才发。旧的「一张图」参数保留兼容。
  */
 object LogUpload {
     private const val LONG_EDGE = 1080
     private const val TARGET_BYTES = 320 * 1024
+    const val MAX_IMAGES = 3
+    private const val SESSION_LIMIT = 16 * 1024 * 1024
 
     fun compress(ctx: Context, uri: Uri): ByteArray? = try {
         val raw = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: return null
@@ -45,7 +48,19 @@ object LogUpload {
 
     /** 返回 (是否成功, 仓内路径或错误原因)。零凭据落日志。 */
     fun upload(ctx: Context, repoPath: String, token: String, version: String,
-               image: ByteArray? = null, caption: String = ""): Pair<Boolean, String> {
+               image: ByteArray? = null, caption: String = "",
+               images: List<Pair<ByteArray, String>> = emptyList()): Pair<Boolean, String> {
+        // 旧参数与新列表合流，去重后按预算裁到 3 张
+        val all = mutableListOf<Pair<ByteArray, String>>()
+        if (image != null) all += image to caption
+        all += images
+        val picked = mutableListOf<Pair<ByteArray, String>>()
+        var budget = SESSION_LIMIT
+        for (x in all.take(MAX_IMAGES)) {
+            if (x.first.size > budget) continue
+            budget -= x.first.size
+            picked += x
+        }
         if (repoPath.isBlank()) {
             EventLog.w(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_FAIL", "reason=no_repo")
             return false to "还没填仓库 owner/repo"
@@ -56,14 +71,18 @@ object LogUpload {
             append("# 念白 v").append(version).append(" 诊断日志\n\n")
             append("> 只保留最近 24 小时；不含朗读正文、书名、音色描述、Token。\n\n")
             append(EventLog.exportBundle(ctx, version)).append("\n")
-            if (image != null) {
-                append("\n## 截图\n\n").append(caption.replace("\n", " ").take(120)).append("\n\n")
-                append("![截图](data:image/jpeg;base64,")
-                    .append(Base64.getEncoder().encodeToString(image)).append(")\n")
+            if (picked.isNotEmpty()) {
+                append("\n## 截图（").append(picked.size).append(" 张）\n\n")
+                picked.forEachIndexed { i, (bytes, cap) ->
+                    append("### 图 ").append(i + 1).append("\n\n")
+                    if (cap.isNotBlank()) append(cap.replace("\n", " ").take(120)).append("\n\n")
+                    append("![截图](data:image/jpeg;base64,")
+                        .append(Base64.getEncoder().encodeToString(bytes)).append(")\n\n")
+                }
             }
         }
         EventLog.i(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_START",
-            "bytes=${body.toByteArray(Charsets.UTF_8).size} image=${image != null} imageBytes=${image?.size ?: 0}")
+            "bytes=${body.toByteArray(Charsets.UTF_8).size} images=${picked.size} imageBytes=${picked.sumOf { it.first.size }}")
         val payload = JSONObject()
             .put("message", "nianbai: diagnostic $stamp")
             .put("content", Base64.getEncoder().encodeToString(body.toByteArray(Charsets.UTF_8)))

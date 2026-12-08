@@ -200,6 +200,17 @@ class NbRepository(private val ctx: Context) {
     fun setDenseView(v: Boolean) { noteSetting("denseView"); update { it.copy(denseView = v) } }
     fun setExportFormat(v: String) { noteSetting("exportFormat"); update { it.copy(exportFormat = v) } }
     fun setSleepMinutes(v: Int) { noteSetting("sleepMinutes"); update { it.copy(sleepMinutes = v) } }
+    fun setDeletePartsAfterMerge(v: Boolean) { noteSetting("deletePartsAfterMerge"); update { it.copy(deletePartsAfterMerge = v) } }
+    fun setClipRead(v: Boolean) { noteSetting("clipReadEnabled"); update { it.copy(clipReadEnabled = v) } }
+    fun setPlayNotif(v: Boolean) { noteSetting("playNotifEnabled"); update { it.copy(playNotifEnabled = v) } }
+    fun setRelayHaptic(v: Boolean) { noteSetting("relayHapticEnabled"); update { it.copy(relayHapticEnabled = v) } }
+    fun setGatewayToken(v: String) { noteSetting("gatewayToken"); update { it.copy(gatewayToken = v) } }
+    fun setLastExportResult(v: String) { noteSetting("lastExportResult"); update { it.copy(lastExportResult = v) } }
+    /** 首页选章：把「做哪几章」从目录页挪回任务页，只写 onlyChapters，不碰任务本身。 */
+    fun setPickedChapters(names: Set<String>) {
+        EventLog.i(ctx, EventLog.Tag.BOOK, "CHAPTER_PICK_HOME", "count=${names.size}")
+        setOnlyChapters(names.joinToString(","))
+    }
     /** 按章名集合过滤队列：空集合 = 全部放行。只影响「接下来做谁」，不删任何数据。 */
     fun chapterAllowed(chapter: String?): Boolean {
         val only = _state.value.onlyChapters
@@ -249,6 +260,10 @@ class NbRepository(private val ctx: Context) {
                 put("floatingBall", s.floatingBall); put("ballAlpha", s.ballAlpha.toDouble())
                 put("ballSizeDp", s.ballSizeDp); put("denseView", s.denseView)
                 put("exportFormat", s.exportFormat); put("sleepMinutes", s.sleepMinutes)
+                put("deletePartsAfterMerge", s.deletePartsAfterMerge)
+                put("clipReadEnabled", s.clipReadEnabled); put("playNotifEnabled", s.playNotifEnabled)
+                put("relayHapticEnabled", s.relayHapticEnabled); put("gatewayToken", s.gatewayToken)
+                put("lastExportResult", s.lastExportResult)
             }
             val tmp = File(file.parentFile, file.name + ".tmp")
             tmp.writeText(root.toString()); tmp.renameTo(file)
@@ -312,6 +327,12 @@ class NbRepository(private val ctx: Context) {
                 denseView = r.optBoolean("denseView", false),
                 exportFormat = r.optString("exportFormat", "wav").ifBlank { "wav" },
                 sleepMinutes = r.optInt("sleepMinutes", 0),
+                deletePartsAfterMerge = r.optBoolean("deletePartsAfterMerge", false),
+                clipReadEnabled = r.optBoolean("clipReadEnabled", false),
+                playNotifEnabled = r.optBoolean("playNotifEnabled", true),
+                relayHapticEnabled = r.optBoolean("relayHapticEnabled", true),
+                gatewayToken = r.optString("gatewayToken", ""),
+                lastExportResult = r.optString("lastExportResult", ""),
             )
         } catch (_: Throwable) { NbState() }
     }

@@ -16,6 +16,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.TextView
 import io.github.zjh1934.nianbai.MainActivity
+import io.github.zjh1934.nianbai.ClipReadActivity
 import io.github.zjh1934.nianbai.core.derive.AppGraph
 import io.github.zjh1934.nianbai.core.derive.TaskState
 import io.github.zjh1934.nianbai.core.diag.EventLog
@@ -117,6 +118,11 @@ class FloatingBallService : Service() {
             setOnClickListener { run() }
         }
         val repo = AppGraph.repo(this)
+        p.addView(action("读剪贴板朗读") {
+            svc.startActivity(Intent(svc, ClipReadActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION))
+            EventLog.i(svc, EventLog.Tag.SVC, "BALL_ACTION", "action=clip_read")
+        })
         p.addView(action("停止 / 继续") {
             val next = !repo.state.value.stopped
             repo.setStopped(next)
@@ -180,9 +186,20 @@ class FloatingBallService : Service() {
         val done = cur?.segs?.count { it.state == TaskState.DONE } ?: 0
         val total = cur?.segs?.size ?: 0
         val fails = s.tasks.sumOf { t -> t.segs.count { it.state == TaskState.FAILED } }
+        // v0.7.0 · 三态底色：做好的绿、在做的蓝、出错的红；制作中失败块挂在读数旁。
+        val tint = when {
+            fails > 0 -> Color.parseColor("#D64545")
+            total > 0 && done == total -> Color.parseColor("#22A06B")
+            total > 0 -> Color.parseColor("#3B82F6")
+            else -> Color.parseColor("#3B82F6")
+        }
+        (ball?.background as? GradientDrawable)?.setColor(tint)
         ball?.text = if (total > 0) "$done/$total" else if (s.stopped) "停" else "念"
         ball?.contentDescription = if (total > 0)
             "正在做 $done / $total 块，失败 $fails 块" else "念白悬浮球"
+        // 制作期让位：别的任务在合成时球半透明，不抢视线（老听本两球并存语义）
+        ball?.alpha = if (s.tasks.any { t -> t.segs.any { g -> g.state == TaskState.SYNTHESIZING } })
+            (s.ballAlpha * 0.55f) else s.ballAlpha
         val size = px(s.ballSizeDp.coerceIn(36, 80))
         if (ball?.layoutParams?.height != size) {
             ball?.layoutParams = LinearLayout.LayoutParams(size, size)

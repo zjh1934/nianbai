@@ -41,10 +41,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import io.github.zjh1934.nianbai.core.audio.AudioExport
+import io.github.zjh1934.nianbai.core.audio.AudioLibrary
+import io.github.zjh1934.nianbai.core.audio.PlayNotif
+import io.github.zjh1934.nianbai.core.audio.PlaySession
 import io.github.zjh1934.nianbai.core.backup.BackupIO
 import io.github.zjh1934.nianbai.core.diag.SynthErrors
 import io.github.zjh1934.nianbai.core.request.RemoteClient
 import io.github.zjh1934.nianbai.core.service.FloatingBallService
+import io.github.zjh1934.nianbai.core.service.KeepAlive
+import io.github.zjh1934.nianbai.core.request.GatewayContract
 import io.github.zjh1934.nianbai.core.audio.WavPlayer
 import io.github.zjh1934.nianbai.core.book.BookParser
 import io.github.zjh1934.nianbai.core.derive.AppGraph
@@ -63,6 +68,8 @@ import io.github.zjh1934.nianbai.ui.AppTopBar
 import io.github.zjh1934.nianbai.ui.BottomChrome
 import io.github.zjh1934.nianbai.ui.BrowseOverlay
 import io.github.zjh1934.nianbai.ui.ChapterHubPage
+import io.github.zjh1934.nianbai.ui.ChapterPickPage
+import io.github.zjh1934.nianbai.ui.AudioLibraryPage
 import io.github.zjh1934.nianbai.ui.ComposeSheet
 import io.github.zjh1934.nianbai.ui.HomePage
 import io.github.zjh1934.nianbai.ui.FullPlayerOverlay
@@ -84,7 +91,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-private const val VER = "0.6.0"
+private const val VER = "0.7.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -121,7 +128,8 @@ private fun AppShell() {
     val orb = rememberOrbState()
     val repo = remember { AppGraph.repo(ctx) }
     val runner = remember { AppGraph.runner(ctx) }
-    val player = remember { WavPlayer(ctx) { val s = repo.state.value; s.playMode to s.speed } }
+    // v0.7.0 · 播放器收成进程级单例：Activity、悬浮球、剪贴板朗读共用同一份队列
+    val player = remember { AppGraph.player(ctx) }
     val ioScope = rememberCoroutineScope()
     val state by repo.state.collectAsState()
     val playback by player.ui.collectAsState()
@@ -136,6 +144,7 @@ private fun AppShell() {
     var restorePreview by remember { mutableStateOf("") }
     var backupWithAudio by remember { mutableStateOf(false) }
     var sleepLeft by remember { mutableLongStateOf(0L) }
+    var keepAliveOpen by remember { mutableStateOf(false) }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
@@ -165,7 +174,15 @@ private fun AppShell() {
             try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (_: Throwable) { }
         }
     }
-    DisposableEffect(Unit) { onDispose { player.release() } }
+    // 播放会话 / 通知：与制作通知分 channel，锁屏与耳机线控走同一个 WavPlayer
+    LaunchedEffect(Unit) { PlaySession.bind(ctx, player) }
+    LaunchedEffect(playback, state.playNotifEnabled) {
+        PlaySession.sync(ctx, playback, state.playNotifEnabled)
+        PlayNotif.show(ctx, playback, state.playNotifEnabled)
+    }
+    DisposableEffect(Unit) {
+        onDispose { PlayNotif.cancel(ctx); PlaySession.release(ctx) }
+    }
 
     // v0.6.0 · 悬浮球开关跟随同一份 NbState；没授权就关回去并只跳一次设置页，不纠缠。
     LaunchedEffect(state.floatingBall) {
@@ -244,15 +261,33 @@ private fun AppShell() {
     }
     fun exportAudio(format: String = state.exportFormat) {
         val items = mutableListOf<Pair<String, File>>()
-        state.tasks.forEach { t ->
-            val dir = t.bookTitle ?: "输入朗读"
+        val names = HashMap<String, String>()
+        state.tasks.forEachIndexed { i, t ->
+            val dir = AudioLibrary.archiveDir(t.bookTitle ?: "输入朗读")
+            val chapter = t.chapter ?: t.title
             val m = t.mergedWav?.let(::File)
-            if (m != null && m.isFile) items += dir to m
-            else t.segs.mapNotNull { it.wav }.map(::File).filter { it.isFile }.forEach { items += dir to it }
+            if (m != null && m.isFile) {
+                items += dir to m
+                names[m.absolutePath] = AudioLibrary.archiveName(dir, chapter, i,
+                    if (format == "m4a") "m4a" else "wav")
+            } else t.segs.mapNotNull { it.wav }.map(::File).filter { it.isFile }.forEach { f ->
+                items += dir to f; names[f.absolutePath] = f.name
+            }
         }
-        val (n, err) = AudioExport.export(ctx, items, format)
-        toast(if (n > 0) "已导出 $n 个音频（$format）到所选目录" else "导出失败：$err")
-        EventLog.i(ctx, EventLog.Tag.UI, "EXPORT_AUDIO_CLICK", "ok=$n err=${EventLog.hash(err)}")
+        val res = AudioExport.export(ctx, items, format, names)
+        repo.setLastExportResult(res.summary)
+        toast(if (res.ok > 0) "已导出 ${res.ok} 个（跳过 ${res.skipped} 个同名同大小）" else "导出失败：${res.error}")
+        EventLog.i(ctx, EventLog.Tag.UI, "EXPORT_AUDIO_CLICK", "ok=${res.ok} skip=${res.skipped}")
+    }
+    /** 成品库整库导出：按「书名/章号_章名」归档，同名同大小跳过。 */
+    fun exportLibrary() {
+        val lib = AudioLibrary.list(ctx)
+        if (lib.isEmpty()) { toast("还没有章成品"); return }
+        val items = lib.map { AudioLibrary.archiveDir(it.book) to File(it.path) }
+        val names = lib.associate { a -> a.path to AudioLibrary.archiveName(a.book, a.chapter, a.index) }
+        val res = AudioExport.export(ctx, items, "wav", names)
+        repo.setLastExportResult("成品库 · " + res.summary)
+        toast("成品库导出 ${res.ok} 个 · 跳过 ${res.skipped} 个")
     }
     /** v0.6.0 · 真试听：当前调音台参数立刻合成一句并播，不建任务、不进队列。 */
     fun previewOnce() {
@@ -275,12 +310,31 @@ private fun AppShell() {
     }
     fun checkUpdate() {
         ioScope.launch {
-            val info = withContext(Dispatchers.IO) { UpdateChecker.check(ctx, VER, true) }
-            updateText = if (info == null) "已是最新 v$VER，或订阅源暂时不可达"
-                else "发现新版 ${info.version}\n${info.url}"
-            if (info != null) repo.setUpdate(info.version, System.currentTimeMillis())
+            updateText = "检查中…"
+            val st = withContext(Dispatchers.IO) { UpdateChecker.checkState(ctx, VER, true) }
+            updateText = when (st) {
+                is UpdateChecker.State.Checking -> "检查中…"
+                is UpdateChecker.State.Latest ->
+                    "已是最新 v$VER" + if (st.fromCache) "（24h 缓存）" else "（刚查过）"
+                is UpdateChecker.State.Available ->
+                    "发现新版 ${st.info.version}" + if (st.info.fromCache) "（缓存）" else "" +
+                        "\n${st.info.url}"
+                is UpdateChecker.State.Skipped -> "v${st.version} 已跳过，点「清掉跳过的版本」可再看"
+                is UpdateChecker.State.Failed -> "检查失败：${st.reason}"
+            }
+            if (st is UpdateChecker.State.Available)
+                repo.setUpdate(st.info.version, System.currentTimeMillis())
             toast(updateText.replace("\n", " · "))
         }
+    }
+    fun skipUpdate() {
+        val v = UpdateChecker.cached(ctx)
+        if (v.isBlank()) { toast("还没有查到新版本"); return }
+        UpdateChecker.skip(ctx, v); updateText = "v$v 已跳过"; toast("v$v 已跳过")
+    }
+    fun clearSkip() {
+        UpdateChecker.clearSkip(ctx); toast("已清掉跳过记录，再查一次")
+        checkUpdate()
     }
     fun pullRelay() {
         ioScope.launch {
@@ -290,14 +344,23 @@ private fun AppShell() {
             toast(if (err.isBlank()) "拉到 $n 条中继请求，已建任务并留档" else "中继拉取失败：$err")
         }
     }
-    fun uploadLog(imageUri: Uri?) {
+    fun uploadLog(imageUri: Uri? = null, imageUris: List<Uri> = emptyList()) {
         ioScope.launch {
-            val img = imageUri?.let { u -> withContext(Dispatchers.IO) { LogUpload.compress(ctx, u) } }
-            val (ok, msg) = withContext(Dispatchers.IO) {
-                LogUpload.upload(ctx, state.relayRepo, state.relayToken, VER, img,
-                    if (img != null) "用户主动附上的截图" else "")
+            val all = mutableListOf<Uri>()
+            if (imageUri != null) all += imageUri
+            all += imageUris
+            val imgs = withContext(Dispatchers.IO) {
+                all.take(LogUpload.MAX_IMAGES).mapNotNull { u ->
+                    LogUpload.compress(ctx, u)?.let { b -> b to "用户主动附上的截图" }
+                }
             }
-            toast(if (ok) "诊断日志已传到 $msg" else "上传失败：$msg")
+            val first = imgs.firstOrNull()?.first
+            val (ok, msg) = withContext(Dispatchers.IO) {
+                LogUpload.upload(ctx, state.relayRepo, state.relayToken, VER, first,
+                    if (first != null) "用户主动附上的截图" else "",
+                    if (imgs.size > 1) imgs.drop(1) else emptyList())
+            }
+            toast(if (ok) "诊断日志已传到 $msg（${imgs.size} 张图）" else "上传失败：$msg")
             EventLog.i(ctx, EventLog.Tag.UI, "LOG_UPLOAD_CLICK", "ok=$ok image=${img != null}")
         }
     }
@@ -341,6 +404,10 @@ private fun AppShell() {
     }
     val pickLogImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
         uploadLog(uri)   // 取消选图 = 不带图上传，不阻塞
+    }
+    val pickLogImages = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetMultipleContents()) { uris: List<Uri> ->
+        uploadLog(imageUris = uris)  // 最多 3 张由 LogUpload 裁
     }
     val createBackup = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/zip")) { uri: Uri? ->
@@ -436,6 +503,7 @@ private fun AppShell() {
                                 onDenseView = { repo.setDenseView(it) },
                                 onBatchRemove = { ids -> repo.removeTasks(ids); toast("已删除 ${ids.size} 个任务") },
                                 onBatchRetry = { ids -> repo.retryTasks(ids); toast("已重做 ${ids.size} 个任务的失败块") },
+                                onPickChapters = { showOverlay("pickchapters") },
                             )
                             1 -> MixerPage(repo = repo, onToast = { toast(it) }, onPreview = { previewOnce() })
                             2 -> playerContent()
@@ -466,7 +534,19 @@ private fun AppShell() {
                                 onRestore = { pickRestore.launch(arrayOf("application/zip", "application/octet-stream", "*/*")) },
                                 onExportM4a = { exportAudio("m4a") },
                                 onPing = { pingEndpoints() },
+                                onSkipUpdate = { skipUpdate() },
                                 onReplay = { text -> toast(repo.addTask(text, "远端请求", origin = "relay")) },
+                                onOpenLibrary = { showOverlay("library") },
+                                onOpenKeepAlive = { keepAliveOpen = true },
+                                onUploadImages = { pickLogImages.launch("image/*") },
+                                onOpenGatewayWeb = {
+                                    try {
+                                        startActivity(Intent(Intent.ACTION_VIEW,
+                                            Uri.parse("http://127.0.0.1:${state.gatewayPort}${GatewayContract.PATH_ROOT}")))
+                                    } catch (_: Throwable) { toast("没有能打开网页的浏览器") }
+                                },
+                                onClearUpdateSkip = { clearSkip() },
+                                updateStateText = updateText,
                                 version = VER,
                             )
                         }
@@ -553,6 +633,33 @@ private fun AppShell() {
             FullPlayerOverlay(open = overlay == "player", onClose = { overlay = "" }) {
                 playerContent()
             }
+            // v0.7.0 · 目录页只读；选章制作归首页任务页，成品库归更多页
+            if (overlay == "pickchapters") {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    ChapterPickPage(
+                        bookTitle = state.activeBook.ifBlank { "还没有选书" },
+                        repo = repo,
+                        onClose = { overlay = "" },
+                        onToast = { toast(it) },
+                    )
+                }
+            }
+            if (overlay == "library") {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    AudioLibraryPage(
+                        onClose = { overlay = "" },
+                        onPlay = { a ->
+                            player.play(listOf(a.path),
+                                listOf(AudioLibrary.archiveName(a.book, a.chapter, a.index)),
+                                id = "lib:${a.id}")
+                            miniHidden = false
+                            toast("试听成品")
+                        },
+                        onExport = { exportLibrary() },
+                        onToast = { toast(it) },
+                    )
+                }
+            }
             // 章节目录 / 阅读：整屏页，盖住底部坞与扇形层
             if (chapterBook.isNotEmpty()) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -593,6 +700,24 @@ private fun AppShell() {
                 )
             }
             // v0.6.0 · G-7 恢复前先看一眼包里是什么，点确认才写；当前状态留 .pre-restore。
+            if (keepAliveOpen) {
+                AlertDialog(
+                    onDismissRequest = { keepAliveOpen = false },
+                    title = { Text("后台保活设置") },
+                    text = { Text(KeepAlive.snapshot(ctx) +
+                        "\n\n国产 ROM 可能还会拦后台服务，下面三个入口按需打开；本 App 不绕过系统、不偷偷拉活。") },
+                    confirmButton = {
+                        TextButton(onClick = {
+                            KeepAlive.requestIgnoreBattery(ctx); keepAliveOpen = false
+                        }) { Text("忽略电池优化") }
+                    },
+                    dismissButton = {
+                        TextButton(onClick = {
+                            KeepAlive.openAppDetails(ctx); keepAliveOpen = false
+                        }) { Text("自启动 / 应用详情") }
+                    }
+                )
+            }
             if (restoreUri != null) {
                 AlertDialog(
                     onDismissRequest = { restoreUri = null },

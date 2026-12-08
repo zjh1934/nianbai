@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 23' not in g:
-    errs.append('versionCode 未递增到 23')
+if 'versionCode = 24' not in g:
+    errs.append('versionCode 未递增到 24')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.6.0':
-    errs.append('版本号不是 0.6.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.0':
+    errs.append('版本号不是 0.7.0')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -492,7 +492,7 @@ for a in ['fun pull(', 'RequestArchive.RELAY']:
     if a not in (core / 'request/RelayClient.kt').read_text(encoding='utf-8'):
         errs.append('跨网中继缺 ' + a)
 for a in ['ProduceService::class.java', 'SimpleOverlay(', 'onSegClick =', 'onRetry =',
-          'onPullRelay =', 'AudioExport.export(', 'UpdateChecker.check(',
+          'onPullRelay =', 'AudioExport.export(', 'UpdateChecker.checkState(',
           'NianBaiTheme(theme = state.theme']:
     if a not in main:
         errs.append('MainActivity 没接 v0.3.0 功能 ' + a)
@@ -520,7 +520,7 @@ for a in ['startForegroundService(Intent(ctx, ProduceService::class.java))',
           'AlertDialog(', 'resumeAsked', 'onUploadLogImage =', 'onOpenBook =']:
     if a not in main: errs.append('MainActivity 没接 v0.4.0 功能 ' + a)
 for a in ['fun ChapterHubPage(', 'fun ReadPage(', 'SelectionContainer',
-          'fun UserPresetCard(', 'VoiceDimensions.ALL', 'setOnlyChapters(',
+          'fun UserPresetCard(', 'VoiceDimensions.ALL', 'setPickedChapters(',
           'SynthErrors.short(']:
     if a not in pages: errs.append('Pages 没接 v0.4.0 功能 ' + a)
 for a in ['fun MiniPlayerBar(', 'show: Boolean', 'onOpenBook: (String) -> Unit']:
@@ -630,7 +630,94 @@ rd = (core / 'book/ReadingState.kt').read_text(encoding='utf-8')
 for a in ['fun bookmarks(', 'fun addBookmark(', 'fun removeBookmark(']:
     if a not in rd: errs.append('阅读书签缺 ' + a)
 
+# ── v0.7.0：目录页收敛 + 老听本功能批量接入（本轮新增判据） ──
+# 目录页：三态 + 章节名 + 点进去阅读，且不许把任务操作塞回来
+hub = pages[pages.index('fun ChapterHubPage('):pages.index('fun ReadPage(')]
+for a in ['"做好的"', '"在做的"', '"没做的"', 'deriveChapters(', 'onRead(c.task)']:
+    if a not in hub: errs.append('目录页缺三态/只读 ' + a)
+for dead in ['setOnlyChapters(', 'retryFailed(', 'removeBook(', 'onPlayChapter(t)',
+             '制作选中', '重做失败', 'Box(Modifier.fillMaxWidth().height(4.dp)',
+             'LinearProgressIndicator']:
+    if dead in hub: errs.append('目录页又把任务管理挤进来了：' + dead)
+if '点章节名读正文' not in hub: errs.append('目录页没写清「操作在首页任务页」')
+if 'fun ChapterPickPage(' not in pages or 'onPickChapters = ' not in main:
+    errs.append('选章没挪到首页任务页')
+# 阅读页：不臃肿
+rd7 = pages[pages.index('fun ReadPage('):pages.index('fun LogCenterPage(')]
+for a in ['marksOpen', 'SelectionContainer', 'ReadingState.save(']:
+    if a not in rd7: errs.append('阅读页缺 ' + a)
+for dead in ['往后 20 段', 'SmallPill("跳到段")']:
+    if dead in rd7: errs.append('阅读页还堆着按钮 ' + dead)
+# 老听本功能
+for f in ['audio/PlaySession.kt', 'audio/PlayNotif.kt', 'audio/AudioLibrary.kt',
+          'request/GatewayContract.kt', 'request/Haptics.kt', 'service/ClipReader.kt',
+          'service/ServiceResume.kt', 'service/ResumeReceiver.kt', 'service/KeepAlive.kt']:
+    if not (core / f).is_file(): errs.append('v0.7.0 缺 ' + f)
+ps = (core / 'audio/PlaySession.kt').read_text(encoding='utf-8')
+for a in ['MediaSession(', 'FLAG_HANDLES_MEDIA_BUTTONS', 'onSkipToNext', 'setPlaybackState']:
+    if a not in ps: errs.append('MediaSession 缺 ' + a)
+pn = (core / 'audio/PlayNotif.kt').read_text(encoding='utf-8')
+for a in ['Notification.MediaStyle', 'setMediaSession', 'setProgress', 'ACTION_NEXT']:
+    if a not in pn: errs.append('播放通知缺 ' + a)
+al = (core / 'audio/AudioLibrary.kt').read_text(encoding='utf-8')
+for a in ['fun archiveName(', 'fun register(', 'fun rebuild(', 'fun remove(']:
+    if a not in al: errs.append('成品库缺 ' + a)
+ae7 = (core / 'audio/AudioExport.kt').read_text(encoding='utf-8')
+for a in ['EXPORT_SKIP', 'findChild(', 'data class ExportResult', 'names: Map<String, String>']:
+    if a not in ae7: errs.append('导出去重/归档缺 ' + a)
+gc = (core / 'request/GatewayContract.kt').read_text(encoding='utf-8')
+for a in ['PATH_HEALTH', 'PATH_OPENAPI', 'INDEX_HTML', 'MAX_CHARS = 1500', 'IGNORED_FIELDS']:
+    if a not in gc: errs.append('网关契约缺 ' + a)
+gs = (core / 'request/GatewayServer.kt').read_text(encoding='utf-8')
+for a in ['PATH_ROOT', 'problem(', 'unauthorized', '413', 'PORT' ]:
+    if a not in gs and a != 'PORT': errs.append('网关服务缺 ' + a)
+hp = (core / 'request/Haptics.kt').read_text(encoding='utf-8')
+for a in ['fun start(', 'fun done(', 'fun fail(', 'USAGE_NOTIFICATION', 'hasAmplitudeControl']:
+    if a not in hp: errs.append('三态震动缺 ' + a)
+uc = (core / 'request/UpdateChecker.kt').read_text(encoding='utf-8')
+for a in ['sealed class State', 'object Checking', 'data class Latest', 'data class Available',
+          'data class Skipped', 'data class Failed', 'staleByUpgrade', 'fun skip(', 'fun clearSkip(']:
+    if a not in uc: errs.append('更新五态缺 ' + a)
+lu = (core / 'diag/LogUpload.kt').read_text(encoding='utf-8')
+for a in ['MAX_IMAGES = 3', 'SESSION_LIMIT', 'images: List<Pair<ByteArray, String>>']:
+    if a not in lu: errs.append('多图上传缺 ' + a)
+cr = (core / 'service/ClipReader.kt').read_text(encoding='utf-8')
+for a in ['MAX_CHARS = 1500', 'DEBOUNCE_MS', 'watchAndPlay(', 'CLIP_STATE', 'origin = "clip"']:
+    if a not in cr: errs.append('剪贴板朗读缺 ' + a)
+if not (root / 'app/src/main/java/io/github/zjh1934/nianbai/ClipReadActivity.kt').is_file():
+    errs.append('缺透明剪贴板 Activity')
+sr = (core / 'service/ServiceResume.kt').read_text(encoding='utf-8')
+for a in ['BOOT_COMPLETED', 'startForegroundService', 'SERVICE_RESUME']:
+    if a not in sr: errs.append('开机恢复缺 ' + a)
+ka = (core / 'service/KeepAlive.kt').read_text(encoding='utf-8')
+for a in ['requestIgnoreBattery(', 'openAppDetails(', 'snapshot(']:
+    if a not in ka: errs.append('保活引导缺 ' + a)
+rc7 = (core / 'request/RelayClient.kt').read_text(encoding='utf-8')
+if 'Haptics.start' not in rc7 or 'Haptics.done' not in rc7: errs.append('中继没接震动')
+ru = (core / 'tts/SynthRunner.kt').read_text(encoding='utf-8')
+for a in ['deletePartsAfterMerge', 'AudioLibrary.register', 'killedParts']:
+    if a not in ru: errs.append('拼章删小块缺 ' + a)
+st7 = (core / 'derive/NbStore.kt').read_text(encoding='utf-8')
+for a in ['setDeletePartsAfterMerge(', 'setClipRead(', 'setPlayNotif(', 'setRelayHaptic(',
+          'setGatewayToken(', 'setLastExportResult(', 'setPickedChapters(']:
+    if a not in st7: errs.append('仓库缺新设置 ' + a)
+mo = (core / 'derive/NbModels.kt').read_text(encoding='utf-8')
+for a in ['enum class ChapterMark', 'fun deriveChapters(', 'deletePartsAfterMerge', 'clipReadEnabled']:
+    if a not in mo: errs.append('真值层缺 ' + a)
+for a in ['PlaySession.bind(', 'PlayNotif.show(', 'AppGraph.player(ctx)',
+          'fun exportLibrary()', 'UpdateChecker.checkState(', 'pickLogImages',
+          'ChapterPickPage(', 'AudioLibraryPage(', 'keepAliveOpen',
+          'onPickChapters = ', 'onOpenLibrary = ', 'onOpenGatewayWeb = ']:
+    if a not in main: errs.append('MainActivity 没接 v0.7.0 ' + a)
+for a in ['onOpenLibrary:', 'onOpenKeepAlive:', 'onUploadImages:', 'onClearUpdateSkip:',
+          '多选删除', 'confirmClear', '拼好后删除中间小块', '成品音频库']:
+    if a not in pages: errs.append('Pages 没接 v0.7.0 ' + a)
+for a in ['ClipReadActivity', 'PlaybackActions', 'ResumeReceiver', 'RECEIVE_BOOT_COMPLETED']:
+    if a not in mf: errs.append('Manifest 没接 ' + a)
+if 'ReadPage(task = readTask' not in main: errs.append('阅读页没接')
+if 'ChapterHubPage(' not in main: errs.append('目录页没接')
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.6.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

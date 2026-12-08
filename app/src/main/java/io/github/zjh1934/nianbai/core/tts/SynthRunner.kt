@@ -5,6 +5,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.BatteryManager
 import io.github.zjh1934.nianbai.core.audio.WavMerger
+import io.github.zjh1934.nianbai.core.audio.AudioLibrary
 import io.github.zjh1934.nianbai.core.derive.*
 import io.github.zjh1934.nianbai.core.diag.EventLog
 import io.github.zjh1934.nianbai.core.request.RemoteClient
@@ -117,8 +118,16 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
             "segs=${parts.size} gapMs=${repo.state.value.gapMs} id=${EventLog.hash(t.id)}")
         if (WavMerger.merge(parts, out, repo.state.value.gapMs)) {
             repo.setMergedWav(t.id, out.absolutePath)
+            // v0.7.0 · 老听本 ProduceOptions「拼好后删除中间小块」：默认保留，开了才删。
+            // 删之前先确认章成品已在、体积正常，绝不先删后拼。
+            var killed = 0
+            if (repo.state.value.deletePartsAfterMerge && out.length() > 44) {
+                parts.forEach { f -> try { if (f.delete()) killed++ } catch (_: Throwable) { } }
+            }
+            val idx = repo.state.value.tasks.indexOfFirst { it.id == t.id }.coerceAtLeast(0)
+            AudioLibrary.register(ctx, t, out.absolutePath, idx)
             EventLog.i(ctx, EventLog.Tag.AUDIO, "MERGE_DONE",
-                "segs=${parts.size} bytes=${out.length()} ms=${System.currentTimeMillis() - t0}")
+                "segs=${parts.size} bytes=${out.length()} killedParts=$killed ms=${System.currentTimeMillis() - t0}")
         } else EventLog.e(ctx, EventLog.Tag.AUDIO, "MERGE_FAIL",
             "segs=${parts.size} ms=${System.currentTimeMillis() - t0} 小块全留着")
     }

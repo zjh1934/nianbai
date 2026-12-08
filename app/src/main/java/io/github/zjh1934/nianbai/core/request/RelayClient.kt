@@ -28,6 +28,8 @@ object RelayClient {
     fun pull(ctx: Context, repoPath: String, token: String, store: NbRepository): Pair<Int, String> {
         val t0 = System.currentTimeMillis()
         EventLog.i(ctx, EventLog.Tag.NET, "RELAY_PULL_START", "configured=${repoPath.isNotBlank()}")
+        val haptic = store.state.value.relayHapticEnabled
+        if (haptic) Haptics.start(ctx)
         if (repoPath.isBlank()) return 0 to "还没填仓库 owner/repo"
         val base = "https://api.github.com/repos/${repoPath.trim()}/contents/requests"
         val list = try {
@@ -36,11 +38,13 @@ object RelayClient {
             EventLog.d(ctx, EventLog.Tag.NET, "RELAY_LIST", "http=$code ms=${System.currentTimeMillis() - t0}")
             if (code !in 200..299) {
                 EventLog.e(ctx, EventLog.Tag.NET, "RELAY_LIST_FAIL", "http=$code")
+                if (haptic) Haptics.fail(ctx)
                 return 0 to "列目录 HTTP $code"
             }
             JSONArray(text(c))
         } catch (t: Throwable) {
             EventLog.e(ctx, EventLog.Tag.NET, "RELAY_LIST_FAIL", "err=${t.javaClass.simpleName}")
+            if (haptic) Haptics.fail(ctx)
             return 0 to (t.message ?: t.javaClass.simpleName)
         }
         var n = 0
@@ -81,6 +85,7 @@ object RelayClient {
         }
         EventLog.i(ctx, EventLog.Tag.NET, "RELAY_PULL_DONE",
             "pulled=$n ms=${System.currentTimeMillis() - t0}")
+        if (haptic) Haptics.done(ctx)
         return n to ""
     }
 }

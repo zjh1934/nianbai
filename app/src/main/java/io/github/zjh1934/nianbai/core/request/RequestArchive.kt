@@ -50,6 +50,18 @@ object RequestArchive {
     }
     fun list(c: Context, source: String, limit: Int = 10): List<Entry> =
         read(c).filter { it.source == source }.asReversed().take(limit)
+    /** v0.7.0 · 多选删除：只按 id 摘掉，别的渠道一条不动。 */
+    fun remove(c: Context, source: String, ids: Set<String>) {
+        if (ids.isEmpty()) return
+        synchronized(lock) {
+            try {
+                val a = JSONArray()
+                read(c).filter { it.source != source || it.id !in ids }.forEach { a.put(it.toJson()) }
+                val t = File(c.filesDir, "request_archive.tmp")
+                t.writeText(a.toString()); t.renameTo(f(c))
+            } catch (_: Throwable) { }
+        }
+    }
     fun clear(c: Context, source: String) {
         synchronized(lock) {
             try {

@@ -1,6 +1,7 @@
 package io.github.zjh1934.nianbai.core.derive
 
 import android.content.Context
+import io.github.zjh1934.nianbai.core.audio.WavPlayer
 import io.github.zjh1934.nianbai.core.request.GatewayServer
 import io.github.zjh1934.nianbai.core.tts.SynthRunner
 
@@ -14,6 +15,7 @@ object AppGraph {
     @Volatile private var runnerRef: SynthRunner? = null
     @Volatile private var gatewayRef: GatewayServer? = null
     @Volatile private var gatewayPort: Int = -1
+    @Volatile private var playerRef: WavPlayer? = null
 
     fun repo(c: Context): NbRepository = repoRef ?: synchronized(this) {
         repoRef ?: NbRepository(c.applicationContext).also { repoRef = it }
@@ -31,6 +33,12 @@ object AppGraph {
                 gatewayRef = it; gatewayPort = port
             }
         }
+    }
+    /** v0.7.0 · 播放器也收成单例：Activity、悬浮球、剪贴板朗读共用同一份队列。 */
+    fun player(c: Context): WavPlayer = playerRef ?: synchronized(this) {
+        playerRef ?: WavPlayer(c.applicationContext) {
+            val st = repo(c).state.value; st.playMode to st.speed
+        }.also { playerRef = it }
     }
     fun stopGateway() { gatewayRef?.stop() }
 }

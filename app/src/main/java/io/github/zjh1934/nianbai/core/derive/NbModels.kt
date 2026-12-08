@@ -76,6 +76,12 @@ data class NbState(
     val denseView: Boolean = false,         // 任务页紧凑视图
     val exportFormat: String = "wav",       // wav / m4a
     val sleepMinutes: Int = 0,              // 睡眠定时（0 = 关）
+    val deletePartsAfterMerge: Boolean = false,  // 拼章后删中间小块（老听本 ProduceOptions）
+    val clipReadEnabled: Boolean = false,        // 剪贴板朗读（老听本 ClipBall）
+    val playNotifEnabled: Boolean = true,        // 播放通知 / 锁屏线控（老听本 PlayNotif）
+    val relayHapticEnabled: Boolean = true,      // 中继三态震动（老听本 RelayHaptics）
+    val gatewayToken: String = "",               // 网关 Bearer Token（空 = 不鉴权）
+    val lastExportResult: String = "",           // 导出结果可回看（老听本 AudioOps）
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */
@@ -141,4 +147,40 @@ fun derive(state: NbState, engineReady: Boolean): NbDerive {
         activeBook = state.activeBook,
         books = state.books,
     )
+}
+
+
+/**
+ * v0.7.0 · 目录页唯一真值：老听本 ChapterHub 的四态（DONE/MAKING/SCOPED/PLAIN）
+ * 在这里收成用户要的三态 —— 做好的 / 在做的 / 没做的，互斥，一处派生。
+ * 老听本把 47 个 remember 和全部任务操作塞进目录页；念白目录页只读，
+ * 所有会改变状态的操作都在首页（首页即任务页）与任务页里。
+ */
+enum class ChapterMark { DONE, MAKING, PLAIN }
+data class ChapterUi(
+    val task: NbTask,
+    val name: String,
+    val mark: ChapterMark,
+    val done: Int,
+    val total: Int,
+    val hasFailure: Boolean,
+)
+
+fun deriveChapters(state: NbState, bookTitle: String): List<ChapterUi> {
+    val picked = state.onlyChapters.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    return state.tasks.filter { it.scope == "电子书" && it.bookTitle == bookTitle }
+        .mapIndexed { i, t ->
+            val done = t.segs.count { it.state == TaskState.DONE }
+            val doing = t.segs.count { it.state == TaskState.SYNTHESIZING }
+            val queued = t.segs.count { it.state == TaskState.QUEUED }
+            val bad = t.segs.count { it.state == TaskState.FAILED }
+            // 做好的：全 DONE 或已有章成品；在做的：真在做，或做了一半还剩队列；
+            // 勾选待做（老听本 SCOPED）归「没做的」，不另起第四态。
+            val mark = when {
+                t.mergedWav != null || (t.segs.isNotEmpty() && done == t.segs.size) -> ChapterMark.DONE
+                doing > 0 || (done > 0 && (queued > 0 || bad > 0)) -> ChapterMark.MAKING
+                else -> ChapterMark.PLAIN
+            }
+            ChapterUi(t, t.chapter ?: "第 ${i + 1} 章", mark, done, t.segs.size, bad > 0)
+        }
 }
