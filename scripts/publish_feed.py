@@ -3,11 +3,13 @@
 """发版后把最新 APK 与 updates.atom 同步到分发仓，供下载器订阅。
 
 分发仓：zjh1934/nianbai-apk（与老听本的 ting-ben-apk 同构）。
-订阅链接 v0.2.0 起固定用 **@main**：本轮实测无别名与 @latest 被 jsdelivr 边缘缓存
-钉在 v0.1.16，而 @main / @sha / raw 三种都已是 v0.2.0（0.1.16 那轮恰好相反）。
-@main 同样 purge，且自检连续 6 轮验它；无别名降级为「仅记录、不影响自检」的
-参考探针。分发仓每次发版都换 commit，@sha 不能固定，raw 在国内不可靠，故取 @main。
-订阅链接：https://cdn.jsdelivr.net/gh/zjh1934/nianbai-apk@main/updates.atom
+订阅链接 v0.2.0 起固定用 **raw.githubusercontent.com/main**：
+jsdelivr 的 @main / 无别名 / @latest 这类「可变引用」有 12h 边缘缓存，本轮实测
+@main 被钉死在 v0.1.16、purge 反而拉回旧快照；而 raw / github.com/raw / @sha
+三种都实时指向 v0.2.0。订阅源是**用户填一次就固定的 URL**，必须无边缘缓存 → 取 raw。
+附件直链则用「无别名 + 文件名自带版本号」：`nianbai-v<版本>.apk` 每版都是全新
+文件名，CDN 从没缓存过，天然不撞旧版；不需要 purge，也不怕别名钉住。
+订阅链接：https://raw.githubusercontent.com/zjh1934/nianbai-apk/main/updates.atom
 """
 import base64
 import datetime
@@ -26,8 +28,8 @@ PAT = os.environ.get("DIST_PAT") or os.environ.get("GH_PAT") or ""
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 VER = (ROOT / "version.txt").read_text(encoding="utf-8").strip()
 APK_NAME = f"nianbai-v{VER}.apk"
-FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
-APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME}"
+FEED_URL = f"https://raw.githubusercontent.com/{OWNER}/{DIST}/main/updates.atom"
+APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"
 RELEASE_APK = (
     f"https://github.com/{OWNER}/{SRC}/releases/download/v{VER}/{APK_NAME}"
 )
@@ -183,8 +185,9 @@ def main():
     if st != 200:
         raise SystemExit(f"更新 main 失败 {st} {out}")
 
-    # 刷新 jsdelivr 缓存：分支引用与无版本写法都有 12h 长缓存，purge 必须真的生效。
-    # 三种别名全刷；结果用 ::warning:: 报进 CI annotation，方便看到 runner 出口是否被挡。
+    # jsdelivr purge 降级为「尽力而为」：主订阅链接走 raw（不经过 jsdelivr），
+    # 附件是带版本号的新文件名（CDN 无旧缓存），两者都不依赖 purge 是否生效。
+    # 保留刷一遍只为让 jsdelivr 的备用镜像尽快跟上；结果只记录，不影响自检成败。
     sha = new_commit["sha"]
     forms = (f"{DIST}@main", f"{DIST}@latest", DIST, f"{DIST}@{sha}")
     purge_ok = []
@@ -202,16 +205,14 @@ def main():
                 print(f"::warning::purge 失败 {form}/{rel}: {e}")
     print(f"purge 成功形式：{sorted(set(purge_ok)) or '无'}")
 
-    # 等 Pages 构建回填，再多轮自检订阅链接是否已指向本版。
-    # jsdelivr 那条仍 purge，但只作参考（12h 长缓存不保证即时生效），不再决定自检成败。
+    # raw 无边缘缓存，提交后直接多轮自检固定订阅链接是否指向本版。
     time.sleep(5)
     feed_ok = False
     for attempt in range(6):
         try:
-            probe = FEED_URL + f"?v={int(time.time())}{attempt}"
             with urllib.request.urlopen(
-                urllib.request.Request(probe, headers={"User-Agent": "nianbai-feed",
-                                                      "Cache-Control": "no-cache"}),
+                urllib.request.Request(FEED_URL, headers={"User-Agent": "nianbai-feed",
+                                                          "Cache-Control": "no-cache"}),
                 timeout=60,
             ) as r:
                 body = r.read().decode("utf-8", "replace")
@@ -224,18 +225,18 @@ def main():
         time.sleep(10)
     if not feed_ok:
         print(f"::error::主订阅链接仍可能停在旧版本（期望 v{VER}）")
-    # @main 只作参考：jsdelivr 分支引用有 12h 长缓存，purge 不保证即时回填
+    # jsdelivr 无别名镜像只作参考探针（12h 缓存不保证即时回填），仅记录、不影响自检。
     try:
-        ref_url = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/updates.atom"
+        ref_url = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"
         with urllib.request.urlopen(
             urllib.request.Request(ref_url, headers={"User-Agent": "nianbai-feed"}), timeout=40
         ) as r:
             ref_body = r.read().decode("utf-8", "replace")
-        print(f"参考：无别名指向本版={('念白 v' + VER) in ref_body}（仅记录，不影响自检）")
+        print(f"参考：jsdelivr @main 指向本版={('念白 v' + VER) in ref_body}（仅记录，不影响自检）")
     except Exception as e:  # noqa: BLE001
-        print(f"参考：@main 别名探针跳过 {e}")
-    # v0.1.16：订阅源指向本版还不够——atom 里的 enclosure 直链也必须真能下。
-    # 实测无别名 APK 路径 404、@main / @latest / @sha / raw 四种 206+PK，故 APK_CDN 用 @main。
+        print(f"参考：jsdelivr @main 探针跳过 {e}")
+    # 订阅源指向本版还不够——atom 里的 enclosure 直链也必须真能下。
+    # 附件用「无别名 + 版本文件名」，每版都是 CDN 没缓存过的新路径，实测 206+PK。
     apk_ok = False
     for attempt in range(3):
         try:

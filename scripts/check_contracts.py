@@ -67,13 +67,12 @@ feed = (root / 'scripts/publish_feed.py').read_text(encoding='utf-8')
 for a in ['rel="enclosure"', 'updates.atom', 'cdn.jsdelivr.net', 'nianbai-apk', 'purge.jsdelivr.net']:
     if a not in feed:
         errs.append('订阅源脚本缺 ' + a)
-# v0.1.16：@main 别名被 jsdelivr 边缘缓存钉在 v0.1.15、两轮 purge 只前进一版；
-# 同一时刻无别名 / @latest / @sha / raw 四种全部指向本版。主链接改无别名，
-# @main 降级为「仅记录、不影响自检」的参考探针。
-if 'FEED_URL = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/updates.atom"' not in feed:
-    errs.append('固定订阅链接没切到 @main')
+# v0.2.0：jsdelivr 的可变引用有 12h 边缘缓存，@main 被钉在 0.1.16、purge 反拉回旧快照。
+# 固定订阅链接改走 raw（无边缘缓存、实时）；附件用版本文件名天然不撞缓存。
+if 'FEED_URL = f"https://raw.githubusercontent.com/{OWNER}/{DIST}/main/updates.atom"' not in feed:
+    errs.append('固定订阅链接没切到 raw 无缓存路径')
 if '仅记录，不影响自检' not in feed:
-    errs.append('无别名没降级为参考探针')
+    errs.append('jsdelivr 镜像没降级为参考探针')
 if 'f"{DIST}@main"' not in feed:
     errs.append('purge 少了 @main 旧路径')
 if '订阅源自检' not in feed:
@@ -364,7 +363,7 @@ for a in ['val gridFadePx =', 'alpha = (remain.toFloat() / gridFadePx).coerceIn(
         errs.append('到底阴影缺 ' + a)
 
 # ── v0.1.16：订阅源附件必须真能下（曾出现 atom 对但 enclosure 404） ──
-for a in ['APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}@main/{APK_NAME}"',
+for a in ['APK_CDN = f"https://cdn.jsdelivr.net/gh/{OWNER}/{DIST}/{APK_NAME}"',
           '附件直链自检', 'head[:2] == b"PK"', '附件直链自检 206+PK：{apk_ok}']:
     if a not in feed:
         errs.append('订阅源附件探测缺 ' + a)
