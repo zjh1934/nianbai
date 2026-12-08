@@ -62,11 +62,11 @@ object DescPresetStore {
     /** 详细描述为空不许存（否则选中等于把音色清空，用户会以为设了不管用）。 */
     fun save(cur: String, short: String, long: String): Pair<String, String> {
         val s = short.trim(); val l = long.trim()
-        if (s.isEmpty()) return cur to "给预设起个短名"
-        if (l.isEmpty()) return cur to "详细描述才是喂给模型的那一份，不能空着"
+        if (s.isEmpty()) return cur to "要短名"
+        if (l.isEmpty()) return cur to "描述不能空"
         val items = decode(cur).filter { it.short != s }.toMutableList()
         items.add(UserPreset((s.hashCode().toLong() and 0x7fffffffL).toString(36), s, l))
-        return encode(items) to "已保存「$s」"
+        return encode(items) to "已保存"
     }
     fun delete(cur: String, id: String): String = encode(decode(cur).filter { it.id != id })
 }

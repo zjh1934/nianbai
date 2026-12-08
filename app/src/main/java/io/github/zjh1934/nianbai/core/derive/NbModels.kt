@@ -1,6 +1,7 @@
 package io.github.zjh1934.nianbai.core.derive
 
 import io.github.zjh1934.nianbai.core.tts.SynthParams
+import io.github.zjh1934.nianbai.core.tts.PreviewText
 
 enum class TaskState { QUEUED, SYNTHESIZING, DONE, FAILED, CANCELLED }
 
@@ -82,6 +83,7 @@ data class NbState(
     val relayHapticEnabled: Boolean = true,      // 中继三态震动（老听本 RelayHaptics）
     val gatewayToken: String = "",               // 网关 Bearer Token（空 = 不鉴权）
     val lastExportResult: String = "",           // 导出结果可回看（老听本 AudioOps）
+    val previewText: String = PreviewText.DEFAULT, // 试听念的那句话，随右上角保存落盘
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */

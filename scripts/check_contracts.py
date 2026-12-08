@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 29' not in g:
-    errs.append('versionCode 未递增到 29')
+if 'versionCode = 30' not in g:
+    errs.append('versionCode 未递增到 30')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.5':
-    errs.append('版本号不是 0.7.5')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.6':
+    errs.append('版本号不是 0.7.6')
 
 # ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
 # 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
@@ -822,8 +822,36 @@ for dead in ['Text("调音台"', 'Text("音色模式"', '保存调音台',
              '上游 qwentts.cpp · ${VoiceModes.label', '用一段文字描述想要的嗓音"',
              '全不指定 · 用描述预设', '收起编辑', '保存这 9 项', '清空 12 维']:
     if dead in pages: errs.append('调音台废话/旧标题回潮 ' + dead)
+# ── 0.7.6：试听文字真值 / 预设新建折叠 / 写死演示文清零 ──
+pt = core / 'tts/PreviewText.kt'
+if not pt.is_file(): errs.append('缺试听文字真值 PreviewText.kt')
+else:
+    for a in ['const val DEFAULT', 'const val MAX', 'fun normalize(']:
+        if a not in pt.read_text(encoding='utf-8'): errs.append('PreviewText 缺 ' + a)
+for a in ['val previewText: String = PreviewText.DEFAULT']:
+    if a not in (core / 'derive/NbModels.kt').read_text(encoding='utf-8'):
+        errs.append('NbState 缺 ' + a)
+for a in ['fun setPreviewText(', 'put("previewText"', 'optString("previewText"']:
+    if a not in ns: errs.append('NbStore 没接试听文字 ' + a)
+for a in ['val previewText: String,', 'Text("试听文字"', 'draft.copy(previewText = it)',
+          'SmallPill("加入")', 'Text("短名"', 'Text("描述"']:
+    if a not in pages: errs.append('调音台没接试听文字/折叠新建 ' + a)
+for a in ['previewText = state.previewText', 'repo.setPreviewText(',
+          'PreviewText.normalize(repo.state.value.previewText)']:
+    if a not in main: errs.append('MainActivity 没接试听文字 ' + a)
+p76 = tests / 'PreviewTextTest.kt'
+if not p76.is_file(): errs.append('缺 PreviewTextTest')
+else:
+    for a in ['blankFallsBackToDefault', 'lineBreaksBecomeSpaces', 'tooLongIsTruncated']:
+        if a not in p76.read_text(encoding='utf-8'): errs.append('PreviewTextTest 缺用例 ' + a)
+for dead in ['风雪山神庙那一日', '试听一句', '试听已就绪，正在播放',
+             '短名（给列表看）', '详细描述（真正喂给模型的那一份）',
+             '保存这条', '还没有自建预设', '给预设起个短名',
+             '详细描述才是喂给模型的那一份', '已选「']:
+    if dead in pages + main: errs.append('0.7.6 写死演示文/预设废话回潮 ' + dead)
+if '单元测试（4 组 JVM）' not in ci: errs.append('CI 单测步骤名没同步 4 组')
 
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.5 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.6 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

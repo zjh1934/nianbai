@@ -84,6 +84,7 @@ import io.github.zjh1934.nianbai.ui.ScopeSwitchSheet
 import io.github.zjh1934.nianbai.ui.VoiceModeSwitchSheet
 import io.github.zjh1934.nianbai.ui.MixerDraft
 import io.github.zjh1934.nianbai.core.tts.VoiceModes
+import io.github.zjh1934.nianbai.core.tts.PreviewText
 import io.github.zjh1934.nianbai.ui.SimpleOverlay
 import io.github.zjh1934.nianbai.ui.rememberOrbState
 import kotlinx.coroutines.Dispatchers
@@ -154,18 +155,20 @@ private fun AppShell() {
         mutableStateOf(MixerDraft(
             mode = state.voiceMode, lang = state.params.lang,
             desc = state.extraInstruct, speaker = state.speaker, preset = state.presetId,
+            previewText = state.previewText,
         ))
     }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
-    /** 把草稿一次性写进唯一真值：右上角「保存」与「试听一句」都先走这里。 */
+    /** 把草稿一次性写进唯一真值：右上角「保存」与「试听」都先走这里。 */
     fun applyMixer() {
         repo.setVoiceMode(mixerDraft.mode)
         repo.setSpeaker(mixerDraft.speaker)
         repo.setPreset(mixerDraft.preset)
         repo.setExtraInstruct(mixerDraft.desc)
         repo.setParams(state.params.copy(lang = mixerDraft.lang))
+        repo.setPreviewText(mixerDraft.previewText)
     }
     fun saveMixer() {
         applyMixer()
@@ -315,11 +318,12 @@ private fun AppShell() {
     }
     /** v0.6.0 · 真试听：当前调音台参数立刻合成一句并播，不建任务、不进队列。 */
     fun previewOnce() {
-        runner.preview("风雪山神庙那一日，雪下得正紧。", scope) { ok, res ->
+        // 0.7.6 · 念用户自己写、随右上角保存落盘的那句话，不再写死演示文。
+        runner.preview(PreviewText.normalize(repo.state.value.previewText), scope) { ok, res ->
             if (ok && res != null) {
-                player.play(listOf(res), listOf("调音台试听"), id = "preview")
+                player.play(listOf(res), listOf("试听"), id = "preview")
                 miniHidden = false
-                toast("试听已就绪，正在播放")
+                toast("已就绪")
             } else toast("试听失败：${SynthErrors.short(res)}")
         }
     }

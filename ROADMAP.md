@@ -8,8 +8,8 @@
 - 调音台三种模式的真机手感复核：左上角切模式后主体重排、右上角保存、base 模式 WAV 导入
 - 老听本欠账：真 MP3 软编、角色音色分配、厂商白名单补表、播放列表拖拽排序、封面、均衡器
 - `tests/` 补剩余旧 bug 单测：拖选崩、续跑节错位、冷启动恢复；
-  `TextSplitterTest` / `NbDeriveTest` / `LogErrorsTest` 已覆盖句读切分、唯一真值同源、
-  目录三态、短码映射、脱敏与 13 位时间戳误报
+  `TextSplitterTest` / `NbDeriveTest` / `LogErrorsTest` / `PreviewTextTest` 已覆盖句读切分、
+  唯一真值同源、目录三态、短码映射、脱敏、13 位时间戳误报、试听文字归一
 
 ## 不做什么
 

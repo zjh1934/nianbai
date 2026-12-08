@@ -672,6 +672,7 @@ data class MixerDraft(
     val desc: String,
     val speaker: String,
     val preset: String,
+    val previewText: String,
 )
 
 /**
@@ -928,10 +929,24 @@ fun MixerPage(
             }
         }
         Spacer(Modifier.height(12.dp))
-        // 保存键在右上角（0.7.5），这里只留试听：不建任务、不进队列。
-        SmallPill("试听一句") {
-            onPreview()
-            onToast("试听中")
+        // 0.7.6 · 试听念的那句话由用户写、随右上角「保存」落盘，不再写死演示文。
+        SoftCard(Modifier.fillMaxWidth()) {
+            Text("试听文字", fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface)
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().height(48.dp).clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.background).padding(horizontal = 12.dp),
+                contentAlignment = Alignment.CenterStart) {
+                BasicTextField(value = draft.previewText,
+                    onValueChange = { onDraft(draft.copy(previewText = it)) },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface))
+            }
+            Spacer(Modifier.height(8.dp))
+            SmallPill("试听") {
+                onPreview()
+                onToast("试听中")
+            }
         }
     }
 }
@@ -1357,38 +1372,48 @@ private fun UserPresetCard(
     onSave: (String) -> Unit,
     onToast: (String) -> Unit,
 ) {
+    // 0.7.6 · 新建预设收进折叠：两块输入框不再常驻占一整屏，也不写解释句。
+    var open by remember { mutableStateOf(false) }
     var short by remember { mutableStateOf("") }
     var long by remember { mutableStateOf("") }
     val items = DescPresetStore.decode(raw)
     SoftCard(Modifier.fillMaxWidth()) {
-        Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurface)
-        Spacer(Modifier.height(8.dp))
-        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            BasicTextField(value = short, onValueChange = { short = it }, modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
-                decorationBox = { inner -> if (short.isEmpty()) Text("短名（给列表看）", fontSize = 12.sp, color = Muted); inner() })
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.weight(1f))
+            Box(Modifier.clip(RoundedCornerShape(12.dp)).background(BlueLo)
+                .clickable { open = !open }.padding(horizontal = 10.dp, vertical = 6.dp)) {
+                Text(if (open) "收起" else "＋", fontSize = 12.sp, color = BlueHi)
+            }
         }
-        Spacer(Modifier.height(6.dp))
-        Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp))
-            .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
-            BasicTextField(value = long, onValueChange = { long = it }, modifier = Modifier.fillMaxWidth(),
-                textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
-                decorationBox = { inner -> if (long.isEmpty()) Text("详细描述（真正喂给模型的那一份）", fontSize = 12.sp, color = Muted); inner() })
+        if (open) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                BasicTextField(value = short, onValueChange = { short = it }, modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { inner -> if (short.isEmpty()) Text("短名", fontSize = 12.sp, color = Muted); inner() })
+            }
+            Spacer(Modifier.height(6.dp))
+            Box(Modifier.fillMaxWidth().height(54.dp).clip(RoundedCornerShape(10.dp))
+                .background(MaterialTheme.colorScheme.background).padding(horizontal = 10.dp, vertical = 7.dp)) {
+                BasicTextField(value = long, onValueChange = { long = it }, modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { inner -> if (long.isEmpty()) Text("描述", fontSize = 12.sp, color = Muted); inner() })
+            }
+            Spacer(Modifier.height(8.dp))
+            SmallPill("加入") {
+                val (next, msg) = DescPresetStore.save(raw, short, long)
+                onSave(next); onToast(msg)
+                if (msg.startsWith("已保存")) { short = ""; long = ""; open = false }
+            }
+            Spacer(Modifier.height(8.dp))
         }
-        Spacer(Modifier.height(8.dp))
-        SmallPill("保存这条") {
-            val (next, msg) = DescPresetStore.save(raw, short, long)
-            onSave(next); onToast(msg)
-            if (msg.startsWith("已保存")) { short = ""; long = "" }
-        }
-        Spacer(Modifier.height(8.dp))
         items.forEach { u ->
             Row(Modifier.fillMaxWidth()
                 .clip(RoundedCornerShape(10.dp))
                 .background(if (selected == u.id) BlueLo else Color.Transparent)
-                .clickable { onPick(u.id); onToast("已选「${u.short}」") }
+                .clickable { onPick(u.id); onToast("已选") }
                 .padding(horizontal = 8.dp, vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f)) {
                     Text(u.short, fontSize = 12.sp, color = if (selected == u.id) BlueHi else MaterialTheme.colorScheme.onSurface)
@@ -1398,7 +1423,6 @@ private fun UserPresetCard(
                     modifier = Modifier.clickable { onSave(DescPresetStore.delete(raw, u.id)) })
             }
         }
-        if (items.isEmpty()) Text("还没有自建预设", fontSize = 12.sp, color = Muted)
     }
 }
 

@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.zjh1934.nianbai.core.tts.SiteNoise
 import io.github.zjh1934.nianbai.core.book.TextSplitter
 import io.github.zjh1934.nianbai.core.tts.SynthParams
+import io.github.zjh1934.nianbai.core.tts.PreviewText
 import io.github.zjh1934.nianbai.core.diag.EventLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -176,6 +177,7 @@ class NbRepository(private val ctx: Context) {
     fun setGapMs(v: Int) { noteSetting("gapMs"); update { it.copy(gapMs = v) } }
     fun setGateRetries(v: Int) { noteSetting("gateRetries"); update { it.copy(gateRetries = v) } }
     fun setExtraInstruct(v: String) { noteSetting("extraInstruct"); update { it.copy(extraInstruct = v) } }
+    fun setPreviewText(v: String) { noteSetting("previewText"); update { it.copy(previewText = v) } }
     fun setPlayMode(v: Int) { noteSetting("playMode"); update { it.copy(playMode = v) } }
     fun setSpeed(v: Float) { noteSetting("speed"); update { it.copy(speed = v) } }
     fun setLowBatteryGuard(v: Boolean) { noteSetting("lowBatteryGuard"); update { it.copy(lowBatteryGuard = v) } }
@@ -248,6 +250,7 @@ class NbRepository(private val ctx: Context) {
                 put("voiceMode", s.voiceMode); put("speaker", s.speaker); put("presetId", s.presetId)
                 put("voiceRef", s.voiceRef); put("nonVerbal", s.nonVerbal); put("siteNoise", s.siteNoise)
                 put("gapMs", s.gapMs); put("gateRetries", s.gateRetries); put("extraInstruct", s.extraInstruct)
+                put("previewText", s.previewText)
                 put("playMode", s.playMode); put("speed", s.speed.toDouble())
                 put("lowBatteryGuard", s.lowBatteryGuard); put("autoResume", s.autoResume)
                 put("theme", s.theme); put("fontScale", s.fontScale.toDouble())
@@ -310,6 +313,7 @@ class NbRepository(private val ctx: Context) {
                 nonVerbal = r.optBoolean("nonVerbal", true), siteNoise = r.optBoolean("siteNoise", true),
                 gapMs = r.optInt("gapMs", 300), gateRetries = r.optInt("gateRetries", 1),
                 extraInstruct = r.optString("extraInstruct", ""),
+                previewText = r.optString("previewText", PreviewText.DEFAULT),
                 playMode = r.optInt("playMode", 0), speed = r.optDouble("speed", 1.0).toFloat(),
                 lowBatteryGuard = r.optBoolean("lowBatteryGuard", true), autoResume = r.optBoolean("autoResume", true),
                 theme = r.optInt("theme", 0), fontScale = r.optDouble("fontScale", 1.0).toFloat(),
