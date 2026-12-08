@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 15' not in g:
-    errs.append('versionCode 未递增到 15')
+if 'versionCode = 16' not in g:
+    errs.append('versionCode 未递增到 16')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.14':
-    errs.append('版本号不是 0.1.14')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.1.15':
+    errs.append('版本号不是 0.1.15')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -94,7 +94,7 @@ if 'TRASH' not in theme:
     errs.append('图标枚举缺 TRASH')
 pages = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt').read_text(encoding='utf-8')
 # 统一实时预览卡（12-08：套 A 四案作废，四种来源共用 B1v4 骨架）
-for a in ['fun RealtimePreviewCard(', 'BOOK_TITLE_SP', 'CHAPTER_SP',
+for a in ['fun RealtimePreviewCard(', 'DEMO_BOOK_TITLE', 'CHAPTER_SP',
           'verticalScroll(gridScroll)', 'aspectRatio(1f)', 'fillMaxWidth(0.054f)',
           'GRID_COLS = 10', 'CARD_H = 264.dp']:
     if a not in pages:
@@ -314,7 +314,31 @@ for dead in ['PaddingValues(start = 16.dp, end = 16.dp',
     if dead in pages or dead in (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt').read_text(encoding='utf-8'):
         errs.append('退回 0.1.13 左右不齐写法 ' + dead)
 
+# ── v0.1.15：书名归「切换来源」，卡片里圈出的整块砍掉，进度条纯条无数字 ──
+chrome = (root / 'app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt').read_text(encoding='utf-8')
+for a in ['const val DEMO_BOOK_TITLE = "《雪落山河》"',
+          'private const val BOOK_PROGRESS = 0.054f',
+          'if (scope == "电子书") DEMO_BOOK_TITLE else scope',
+          'val isBook = s == "电子书"',
+          'height(if (isBook) 80.dp else 66.dp)',
+          'Text(if (isBook) DEMO_BOOK_TITLE else s',
+          'fillMaxWidth(BOOK_PROGRESS)',
+          '书名底下的一层']:
+    if a not in chrome:
+        errs.append('切换来源缺书名/纯进度条 ' + a)
+for a in ['if (!isBook) {', 'if (isBook) {',
+          'fillMaxWidth(0.054f)', 'DEMO_BOOK_TITLE · 第 3 章']:
+    if a not in pages:
+        errs.append('卡片结构缺 ' + a)
+for dead in ['Text("《雪落山河》"', '空壳：切书在 G-3 接入',
+             'BOOK_TITLE_SP', 'Text("切换", fontSize = 12.sp, color = Muted)']:
+    if dead in pages:
+        errs.append('卡片残留圈出的书名/切书块 ' + dead)
+for dead in ['5%', '271 / 5031', '5031 段']:
+    if dead in chrome:
+        errs.append('切换来源进度条写了数字 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.1.14 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏')
+print('OK · 四模型 / 固定包名 / 0.1.15 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源')

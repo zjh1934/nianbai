@@ -86,6 +86,12 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** 当前导入的电子书：书名登记在「切换来源」，首页卡片里不再重复（v0.1.15）。 */
+const val DEMO_BOOK_TITLE = "《雪落山河》"
+
+/** 整本合成进度（演示真值 271/5031 ≈ 5.4%）：只画纯条，不写百分比与段数。 */
+private const val BOOK_PROGRESS = 0.054f
+
 /** 扇形动作：按从下到上排列，第 0 项最靠近球（照 FluxOrbAction 口径）。 */
 data class OrbAction(val kind: GlyphKind, val label: String)
 
@@ -142,7 +148,9 @@ fun AppTopBar(
         ) {
             // 在线圆点：7dp，照 FluxHostPill 的 presence dot
             Box(Modifier.size(7.dp).clip(CircleShape).background(Good))
-            Text(scope, fontSize = 13.sp, fontWeight = FontWeight.Medium,
+            // 电子书来源直接显示书名：书名归「切换来源」管，胶囊就是它的入口
+            Text(if (scope == "电子书") DEMO_BOOK_TITLE else scope,
+                fontSize = 13.sp, fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
             Glyph(GlyphKind.ARROW_DOWN, Muted, 14.dp)
         }
@@ -242,32 +250,53 @@ fun ScopeSwitchSheet(
                     scopes.forEachIndexed { i, s ->
                         if (i > 0) Box(Modifier.fillMaxWidth().height(1.dp).background(Hair))
                         val on = s == scope
-                        Row(
-                            Modifier.fillMaxWidth().height(66.dp)
+                        // 电子书这一项承载具体书名，书名下面再挂一层整本合成进度（纯条、无数字）
+                        val isBook = s == "电子书"
+                        Column(
+                            Modifier.fillMaxWidth()
+                                .height(if (isBook) 80.dp else 66.dp)
                                 .background(if (on) BlueLo else Color.Transparent)
                                 .clickable { onScope(s); onClose() }
-                                .padding(horizontal = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                                .padding(horizontal = 14.dp)
                         ) {
-                            Box(
-                                Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
-                                    .background(MaterialTheme.colorScheme.surface)
-                                    .border(0.5.dp, Hair, RoundedCornerShape(11.dp)),
-                                contentAlignment = Alignment.Center
-                            ) { Glyph(GlyphKind.FILE, Muted, 20.dp) }
-                            Spacer(Modifier.width(12.dp))
-                            Column(Modifier.weight(1f)) {
-                                Text(s, fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
-                                    color = MaterialTheme.colorScheme.onSurface)
-                                subtitles[s]?.let {
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(it, fontSize = 11.sp, color = Muted)
+                            Row(
+                                Modifier.fillMaxWidth().height(66.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Box(
+                                    Modifier.size(36.dp).clip(RoundedCornerShape(11.dp))
+                                        .background(MaterialTheme.colorScheme.surface)
+                                        .border(0.5.dp, Hair, RoundedCornerShape(11.dp)),
+                                    contentAlignment = Alignment.Center
+                                ) { Glyph(GlyphKind.FILE, Muted, 20.dp) }
+                                Spacer(Modifier.width(12.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(if (isBook) DEMO_BOOK_TITLE else s,
+                                        fontSize = 14.sp, fontWeight = FontWeight.SemiBold,
+                                        color = MaterialTheme.colorScheme.onSurface, maxLines = 1)
+                                    subtitles[s]?.let {
+                                        Spacer(Modifier.height(2.dp))
+                                        Text(it, fontSize = 11.sp, color = Muted)
+                                    }
+                                }
+                                if (on) {
+                                    Box(Modifier.size(7.dp).clip(CircleShape).background(Good))
+                                    Spacer(Modifier.width(10.dp))
+                                    Glyph(GlyphKind.CHECK, BlueHi, 20.dp)
                                 }
                             }
-                            if (on) {
-                                Box(Modifier.size(7.dp).clip(CircleShape).background(Good))
-                                Spacer(Modifier.width(10.dp))
-                                Glyph(GlyphKind.CHECK, BlueHi, 20.dp)
+                            if (isBook) {
+                                Spacer(Modifier.weight(1f))
+                                // 书名底下的一层：整本合成进度，纯进度条，不标百分比/段数
+                                Box(
+                                    Modifier.fillMaxWidth().height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(MaterialTheme.colorScheme.surface)
+                                ) {
+                                    Box(Modifier.fillMaxWidth(BOOK_PROGRESS).height(4.dp)
+                                        .clip(CircleShape).background(Blue))
+                                }
+                                Spacer(Modifier.height(8.dp))
                             }
                         }
                     }

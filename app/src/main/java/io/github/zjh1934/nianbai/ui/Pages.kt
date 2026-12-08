@@ -116,7 +116,6 @@ fun SoftCard(modifier: Modifier = Modifier, content: @Composable ColumnScope.() 
  * 不照搬「下载」大标题与搜索/排序假按钮；右滑＝播放/继续，左滑＝复制文本/删除任务。
  * 四种来源同一套骨架，展开＝全部文本，卡片总高固定。
  */
-private val BOOK_TITLE_SP = 20.sp
 private val CHAPTER_SP = 15.sp
 private val SEG_TEXT_SP = 11.sp
 private const val GRID_COLS = 10
@@ -341,7 +340,7 @@ fun HomePage(
             Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        if (isBook) "《雪落山河》 · 第 3 章" else DEMO_TEXT,
+                        if (isBook) "$DEMO_BOOK_TITLE · 第 3 章" else DEMO_TEXT,
                         fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
@@ -541,9 +540,10 @@ private fun TaskDemoRow(
 
 /**
  * 四种来源共用同一张实时预览卡。差异只在数据层：
- * 电子书＝书名 + 切书 + 章名/段数行（**v0.1.12 不动**）；
- * 其余三种＝正文一行 + 展开（不写「输入朗读」那种废话），**块数合并进展示文本块的右侧列**，
- * 不再有横跨整卡的「正在合成 ｜ 10/76 块」独立状态行。
+ * 电子书（**v0.1.15**）＝书名/切书/整本进度条整块移除，书名登记在「切换来源」，
+ *   卡片直接从「第 3 章 ｜ 10 / 76 段」开始，下面就是音频方块区；
+ * 其余三种＝正文一行 + 展开（不写「输入朗读」那种废话）+ 纯进度条，
+ *   **块数合并进展示文本块的右侧列**，不再有横跨整卡的独立状态行。
  * 展开＝全部文本，卡片总高 [CARD_H] 固定，文字区变高、块区视口变矮，任务管理不移位。
  */
 @Composable
@@ -560,19 +560,10 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
             .border(0.5.dp, Hair, RoundedCornerShape(20.dp))
     ) {
         Column(Modifier.fillMaxSize().padding(16.dp)) {
-            if (isBook) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("《雪落山河》", fontSize = BOOK_TITLE_SP, fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        maxLines = 1, modifier = Modifier.weight(1f))
-                    Box(
-                        Modifier.clip(RoundedCornerShape(14.dp))
-                            .background(MaterialTheme.colorScheme.background)
-                            .clickable { onToast("空壳：切书在 G-3 接入") }
-                            .padding(horizontal = 12.dp, vertical = 5.dp)
-                    ) { Text("切换", fontSize = 12.sp, color = Muted) }
-                }
-            } else {
+            // v0.1.15：书名 + 切书按钮 + 整本进度条整块砍掉。
+            // 书名归「切换来源」管（胶囊显示书名、Sheet 里书名底下挂一层纯进度条），
+            // 卡片里不再重复；电子书直接从章行开始，下面就是音频方块区。
+            if (!isBook) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (expanded) {
                         Box(Modifier.weight(1f).height(84.dp).verticalScroll(textScroll)) {
@@ -600,14 +591,14 @@ fun RealtimePreviewCard(scope: String, isBook: Boolean, onToast: (String) -> Uni
                             color = BlueHi, maxLines = 1)
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Box(Modifier.fillMaxWidth().height(5.dp)
+                    .clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
+                    Box(Modifier.fillMaxWidth(0.054f).height(5.dp)
+                        .clip(CircleShape).background(Blue))
+                }
+                Spacer(Modifier.height(10.dp))
             }
-            Spacer(Modifier.height(8.dp))
-            Box(Modifier.fillMaxWidth().height(5.dp)
-                .clip(CircleShape).background(MaterialTheme.colorScheme.background)) {
-                Box(Modifier.fillMaxWidth(0.054f).height(5.dp)
-                    .clip(CircleShape).background(Blue))
-            }
-            Spacer(Modifier.height(10.dp))
             if (isBook) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("第 3 章", fontSize = CHAPTER_SP,
