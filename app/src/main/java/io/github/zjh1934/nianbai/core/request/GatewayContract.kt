@@ -35,7 +35,7 @@ object GatewayContract {
 <body style="font:15px/1.6 system-ui;padding:24px;max-width:640px;margin:auto">
 <h2>声册语音网关</h2>
 <textarea id="t" rows="5" style="width:100%;box-sizing:border-box"></textarea>
-<p>Token（没设就留空）<input id="k" style="width:70%"></p>
+<p>Token <input id="k" style="width:70%"></p>
 <button onclick="go()">加入合成队列</button>
 <pre id="s"></pre>
 <script>

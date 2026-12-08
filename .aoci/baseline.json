@@ -1,5 +1,5 @@
 {
-  "code_tag_fingerprint": "913d3aa218c3532c32e698c459bb3990b1ff045af12e1d601eb443a8f77a1eb9",
+  "code_tag_fingerprint": "81b85ea7853c0a3b1d6197aeed168e2c75814496744b1ce5b6ee3acadd66cbe6",
   "created_at": "2026-12-08T14:50:55Z",
   "files": {
     ".aoci/config.json": {
@@ -9,10 +9,10 @@
       "size": 4527
     },
     ".github/workflows/ci.yml": {
-      "normalized_sha256": "0ae52b0f43b79ec2dd278b1d30bb45eb1d28896322cffe991cd6ca5be8a59260",
+      "normalized_sha256": "091d9c47a6f734d673f577fce83d1aaad52c5915e482816260eb82b6d9c73a94",
       "role": "index",
-      "sha256": "0ae52b0f43b79ec2dd278b1d30bb45eb1d28896322cffe991cd6ca5be8a59260",
-      "size": 8720
+      "sha256": "091d9c47a6f734d673f577fce83d1aaad52c5915e482816260eb82b6d9c73a94",
+      "size": 9133
     },
     ".gitignore": {
       "normalized_sha256": "a640c3a01c57f3bb69c6a24a0372e1fae36e0c85c023d8dc20cb3c8e0dbc946d",
@@ -27,10 +27,10 @@
       "size": 7035
     },
     "CHANGELOG.md": {
-      "normalized_sha256": "dc47405b0c7e6d04617c9a6af45760a35e187c5fa3043a9e0f5b3114b8b2237b",
+      "normalized_sha256": "888b9d83163b1b919e655e653a70c998c16b7d434f40ad00159d52fbdf93f824",
       "role": "index",
-      "sha256": "dc47405b0c7e6d04617c9a6af45760a35e187c5fa3043a9e0f5b3114b8b2237b",
-      "size": 1520
+      "sha256": "888b9d83163b1b919e655e653a70c998c16b7d434f40ad00159d52fbdf93f824",
+      "size": 2266
     },
     "NOTICE.md": {
       "normalized_sha256": "4cb9a4b2a56ad6cbcd9bc4896306f97ff163897b55ce0621ee8c74bcda2b0d3c",
@@ -39,28 +39,28 @@
       "size": 373
     },
     "README.md": {
-      "normalized_sha256": "710fcf4a79590ea957553be7dd2c3da457fc89caeeaa4080a9b4a744a86e0b47",
+      "normalized_sha256": "ff0db931390a3330868805c2dca8d6ae46c60c3d6e319d0fb328dd37574cf205",
       "role": "index",
-      "sha256": "710fcf4a79590ea957553be7dd2c3da457fc89caeeaa4080a9b4a744a86e0b47",
-      "size": 2997
+      "sha256": "ff0db931390a3330868805c2dca8d6ae46c60c3d6e319d0fb328dd37574cf205",
+      "size": 3099
     },
     "ROADMAP.md": {
-      "normalized_sha256": "1314d1d4cc3ec54662f5bfdda91e0d1657d5aecc2c091ba72fd6d9ed284f1c9d",
+      "normalized_sha256": "339824768200cb29362acd27c31a8f5fd9b698d2a81239d31781d7b70dfe9f4e",
       "role": "index",
-      "sha256": "1314d1d4cc3ec54662f5bfdda91e0d1657d5aecc2c091ba72fd6d9ed284f1c9d",
-      "size": 1143
+      "sha256": "339824768200cb29362acd27c31a8f5fd9b698d2a81239d31781d7b70dfe9f4e",
+      "size": 1253
     },
     "STATUS.md": {
-      "normalized_sha256": "3fffbdbf11def68f1dc5cbcc72364d6d81e4b0b34144d41f27746a7e674df690",
+      "normalized_sha256": "6facf653ab0e73c7ed51caa6f470415b691dfda94568487fee0023f9101b0f6d",
       "role": "index",
-      "sha256": "3fffbdbf11def68f1dc5cbcc72364d6d81e4b0b34144d41f27746a7e674df690",
-      "size": 741
+      "sha256": "6facf653ab0e73c7ed51caa6f470415b691dfda94568487fee0023f9101b0f6d",
+      "size": 933
     },
     "app/build.gradle.kts": {
-      "normalized_sha256": "9cc480837b502717fbaa3ea64ab600d7cca986752830e6494c0e72179750586e",
+      "normalized_sha256": "cf5bae0360f782be32a50e3b005b0e24a1a54a33c192893523663644e8cb6588",
       "role": "index",
-      "sha256": "9cc480837b502717fbaa3ea64ab600d7cca986752830e6494c0e72179750586e",
-      "size": 3146
+      "sha256": "cf5bae0360f782be32a50e3b005b0e24a1a54a33c192893523663644e8cb6588",
+      "size": 3191
     },
     "app/src/main/AndroidManifest.xml": {
       "normalized_sha256": "19a6533ba28923f3e9e5763372650ce2c074d38c9fb091c920377deaa32b661b",
@@ -99,10 +99,10 @@
       "size": 1008
     },
     "app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt": {
-      "normalized_sha256": "81c51e329d3f9a7cce1c9984289afa6dddca6729635421a0a13762be80fd45d4",
+      "normalized_sha256": "b460c8d26e2a82e8664d50800dc5860fa71b79bebb7bce7b353b4b5a4fc2041a",
       "role": "index",
-      "sha256": "81c51e329d3f9a7cce1c9984289afa6dddca6729635421a0a13762be80fd45d4",
-      "size": 39019
+      "sha256": "b460c8d26e2a82e8664d50800dc5860fa71b79bebb7bce7b353b4b5a4fc2041a",
+      "size": 39261
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/audio/AudioExport.kt": {
       "normalized_sha256": "3e88e8d0ab3754e25d88b799994164a9e1e04e9a49560968c40d110c28332b3e",
@@ -171,10 +171,10 @@
       "size": 2630
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt": {
-      "normalized_sha256": "b25d934831e27be43c3db24804f9187a484baa7da7ccd68d25d48a01f7b29f1a",
+      "normalized_sha256": "1a2934d8d5bcdb91cd02221c62f205d6e1d954a3fa515867c98d10f9523263c9",
       "role": "index",
-      "sha256": "b25d934831e27be43c3db24804f9187a484baa7da7ccd68d25d48a01f7b29f1a",
-      "size": 2015
+      "sha256": "1a2934d8d5bcdb91cd02221c62f205d6e1d954a3fa515867c98d10f9523263c9",
+      "size": 3585
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/book/TocRules.kt": {
       "normalized_sha256": "822dd99034ae224406548cf9474d1a0a2e4708280ec94433422244f927487b46",
@@ -219,16 +219,16 @@
       "size": 1946
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayContract.kt": {
-      "normalized_sha256": "a215c3672a8a572c43fe759b928ed65e03b4cc948ad048295d8d7266a3ba4d5c",
+      "normalized_sha256": "616b36bbaf22f10b6636b7e86ef400c3b95882c6dceda90bc1f3cd5b0d75579e",
       "role": "index",
-      "sha256": "a215c3672a8a572c43fe759b928ed65e03b4cc948ad048295d8d7266a3ba4d5c",
-      "size": 2553
+      "sha256": "616b36bbaf22f10b6636b7e86ef400c3b95882c6dceda90bc1f3cd5b0d75579e",
+      "size": 2533
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayServer.kt": {
-      "normalized_sha256": "8e86f823ba621c83c39a89ade1491bf1f300ce7aaa28a8aa8ac04a4e81fb6a17",
+      "normalized_sha256": "54746604702ff7d355c375ada12b416b912fbca4031286ae8b228c21fb48d7dc",
       "role": "index",
-      "sha256": "8e86f823ba621c83c39a89ade1491bf1f300ce7aaa28a8aa8ac04a4e81fb6a17",
-      "size": 9176
+      "sha256": "54746604702ff7d355c375ada12b416b912fbca4031286ae8b228c21fb48d7dc",
+      "size": 9595
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/request/Haptics.kt": {
       "normalized_sha256": "5022654dab435599c25d1c9ed76d1b5f451a6a8b67f9c56ab889b0d7f7baa4fe",
@@ -261,10 +261,10 @@
       "size": 6091
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/service/ClipReader.kt": {
-      "normalized_sha256": "b83626871addd4f7aa56aa6f88c52e6a356c07b144ca68306c2b35a89ea60964",
+      "normalized_sha256": "d8a97aed391bf4597340601c4ce951f4e53aadb27693bc8e8abf9e0be14c50c2",
       "role": "index",
-      "sha256": "b83626871addd4f7aa56aa6f88c52e6a356c07b144ca68306c2b35a89ea60964",
-      "size": 5002
+      "sha256": "d8a97aed391bf4597340601c4ce951f4e53aadb27693bc8e8abf9e0be14c50c2",
+      "size": 5736
     },
     "app/src/main/java/io/github/zjh1934/nianbai/core/service/FloatingBallService.kt": {
       "normalized_sha256": "04e2ed2f4acd1163683745daa45e87738eb53578936534108f415d9b194f0bd5",
@@ -357,10 +357,10 @@
       "size": 839
     },
     "app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt": {
-      "normalized_sha256": "5b4b09723220d7252a9f6d263cd696211535b5997c7445d0fe1e655ad4641e33",
+      "normalized_sha256": "e4f627f630912d2c79383f4ab00a425d1bc4939f95ec65427fc348eac0ccc547",
       "role": "index",
-      "sha256": "5b4b09723220d7252a9f6d263cd696211535b5997c7445d0fe1e655ad4641e33",
-      "size": 101295
+      "sha256": "e4f627f630912d2c79383f4ab00a425d1bc4939f95ec65427fc348eac0ccc547",
+      "size": 101270
     },
     "app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt": {
       "normalized_sha256": "4d212b86374b77f9d681cac07277ad7c37d759e12edf80065fe1237c82972823",
@@ -373,6 +373,12 @@
       "role": "index",
       "sha256": "50c602f26b45feecb69e2a4ee9a0b1afe08863525a1b5dd6f063c7c221481aa8",
       "size": 13286
+    },
+    "app/src/test/java/io/github/zjh1934/nianbai/TextSplitterTest.kt": {
+      "normalized_sha256": "ec8e6a98b91b2db326547edc0c028f26a12191f675881f7d113b44891c89d3f7",
+      "role": "index",
+      "sha256": "ec8e6a98b91b2db326547edc0c028f26a12191f675881f7d113b44891c89d3f7",
+      "size": 2416
     },
     "build.gradle.kts": {
       "normalized_sha256": "7af865aea3e2dde810363caa1c3f9eed33324aa47f1c7e281034d4bd69129b3d",
@@ -435,10 +441,10 @@
       "size": 3182
     },
     "scripts/check_contracts.py": {
-      "normalized_sha256": "38580cbedaa864170e624f2c3162334c2b330893a03b6ffdfc4eb59be2b127d0",
+      "normalized_sha256": "cd4d5a56dab7904531bc6de124accbb2d01ce535f42f86948d293ec52ab49da9",
       "role": "index",
-      "sha256": "38580cbedaa864170e624f2c3162334c2b330893a03b6ffdfc4eb59be2b127d0",
-      "size": 48440
+      "sha256": "cd4d5a56dab7904531bc6de124accbb2d01ce535f42f86948d293ec52ab49da9",
+      "size": 49883
     },
     "scripts/check_ui_contracts.py": {
       "normalized_sha256": "4ca02574d1fe8a0289cfc13ab36cdd00dbc67967714592cf5b38a92fea96a2c0",
@@ -459,9 +465,9 @@
       "size": 425
     },
     "version.txt": {
-      "normalized_sha256": "d0176718bd214ce8474c06ed61c395ca113fdfc2acdd86d9aa9933b40d9b561e",
+      "normalized_sha256": "9c788a838dc1f6bfd80fa39757a95f94260071c35011c9a05301da1c73507657",
       "role": "index",
-      "sha256": "d0176718bd214ce8474c06ed61c395ca113fdfc2acdd86d9aa9933b40d9b561e",
+      "sha256": "9c788a838dc1f6bfd80fa39757a95f94260071c35011c9a05301da1c73507657",
       "size": 6
     },
     "工程文件地图.md": {
@@ -471,6 +477,6 @@
       "size": 4902
     }
   },
-  "updated_at": "2026-12-08T15:37:24Z",
+  "updated_at": "2026-12-08T16:19:54Z",
   "version": 1
 }

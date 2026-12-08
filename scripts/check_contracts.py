@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 26' not in g:
-    errs.append('versionCode 未递增到 26')
+if 'versionCode = 27' not in g:
+    errs.append('versionCode 未递增到 27')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.2':
-    errs.append('版本号不是 0.7.2')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.7.3':
+    errs.append('版本号不是 0.7.3')
 
 # ── AOCI 认知地图（0.7.2 起，照老听本官方仓库的治理体系适配） ──
 # 守门登记：现行验证清单里必须有 aoci_check.py 这个登记项，AOCI 守门自己也验这一条。
@@ -767,7 +767,27 @@ for a in ['ClipReadActivity', 'PlaybackActions', 'ResumeReceiver', 'RECEIVE_BOOT
 if 'ReadPage(task = readTask' not in main: errs.append('阅读页没接')
 if 'ChapterHubPage(' not in main: errs.append('目录页没接')
 
+# ── 0.7.3：长文本自动分段 / 权重状态显性 / JVM 单测 ──
+tsp = (core / 'book/TextSplitter.kt').read_text(encoding='utf-8')
+for a in ['fun longChunks(', 'fun sentences(', 'maxChars: Int = 1500']:
+    if a not in tsp: errs.append('长文本分段缺 ' + a)
+for a in ['TextSplitter.longChunks(', 'parts.size > 1', 'watchAndPlay(c, added)']:
+    if a not in cr: errs.append('剪贴板超长分段缺 ' + a)
+for a in ['TextSplitter.longChunks(', 'put("parts", parts.size)', 'parts=${parts.size}']:
+    if a not in gs: errs.append('网关超长分段缺 ' + a)
+for a in ['modelTick', 'modelTick = modelTick']:
+    if a not in main: errs.append('权重状态刷新没接 ' + a)
+for a in ['缺 ${ms.missing.size} 份权重', '本地引擎未就绪', 'remember(state.voiceMode, modelTick)']:
+    if a not in pages: errs.append('权重状态 UI 缺 ' + a)
+if not (root / 'app/src/test/java/io/github/zjh1934/nianbai/TextSplitterTest.kt').is_file():
+    errs.append('缺 TextSplitter JVM 单测')
+if 'testImplementation("junit:junit:4.13.2")' not in g: errs.append('单测依赖没接')
+if 'gradle testDebugUnitTest' not in ci: errs.append('CI 没跑单测')
+for dead in ['运行日志中心（', '粘进下载器就是四行', '（空 = 不鉴权）',
+             '引擎 .so 未随包编译', '最多 ${GatewayContract.MAX_CHARS} 字']:
+    if dead in pages + gc + gs: errs.append('教程废话/旧引擎文案回潮 ' + dead)
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.7.2 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.7.3 / AOCI 认知索引 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

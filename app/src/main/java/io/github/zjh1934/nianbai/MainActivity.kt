@@ -144,6 +144,8 @@ private fun AppShell() {
     var backupWithAudio by remember { mutableStateOf(false) }
     var sleepLeft by remember { mutableLongStateOf(0L) }
     var keepAliveOpen by remember { mutableStateOf(false) }
+    // 导入 GGUF 后强制刷新调音台 / 更多页的权重齐备状态
+    var modelTick by remember { mutableStateOf(0) }
 
     fun toast(msg: String) { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() }
     fun copy(text: String) { clipboard.setText(AnnotatedString(text)); toast("已复制") }
@@ -383,6 +385,7 @@ private fun AppShell() {
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val f = ModelStore.import(ctx, uri)
+        if (f != null) modelTick++
         toast(if (f != null) "已导入 ${f.name}" else "不是有效的 GGUF 文件")
         EventLog.i(ctx, EventLog.Tag.UI, "MODEL_IMPORT_CLICK", "ok=${f != null}")
     }
@@ -503,10 +506,11 @@ private fun AppShell() {
                                 onBatchRetry = { ids -> repo.retryTasks(ids); toast("已重做 ${ids.size} 个任务的失败块") },
                                 onPickChapters = { showOverlay("pickchapters") },
                             )
-                            1 -> MixerPage(repo = repo, onToast = { toast(it) }, onPreview = { previewOnce() })
+                            1 -> MixerPage(repo = repo, onToast = { toast(it) }, onPreview = { previewOnce() }, modelTick = modelTick)
                             2 -> playerContent()
                             else -> MorePage(
                                 repo = repo,
+                                modelTick = modelTick,
                                 onToast = { toast(it) },
                                 onImportModel = { pickModel.launch(arrayOf("*/*")) },
                                 onExportLog = {

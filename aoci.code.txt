@@ -5,6 +5,7 @@
 # 卷资产元条目（保留认知，按 volumes-v1 不占 code 卷 Entry）：aoci.code.txt[SG9L]: F:逐文件认知索引，每个受管对象一条 F/R/A/S，是本仓给新会话的仓库地图 | R:code:scripts/aoci_check.py,code:.aoci/baseline.json | A:object-fras-v2 Code Volume | S:目录 section 头的 /nianbai/ 是历史坐标而非运行路径，clone 后由读者逻辑重定位；禁止从路径、文件名、AST 或模板反推语义，条目必须由模型基于源码证据创作
 # 上游副本（不进受管范围，也不作为认知证据）：core/tts/upstream/qwentts.cpp/src/ 是 ServeurpersoCom/qwentts.cpp（MIT）src/ 一行未改的副本；core/tts/upstream/purec/ 是纯 C 手写引擎，存而不编。
 # 0.7.2：显示名由念白改声册（包名 / 签名 / 仓库名 / APK 文件名 / 订阅源 URL 全不动）；六个演示常量清零、TaskRow 读真值、教程废话删、分面收回三项、logo 改丙·环、CI 假成功闸拆除并加 APK 内 .so 清单硬校验；仓外 声册_任务看板.md 是第二份认知，待做置顶、每次回复贴全文。
+# 0.7.3：0.7.2 发版核对完成（main CI / Release / 订阅源 / APK 内 4 个 .so 实查）；长文本 >1500 字按句读自动分成多条任务（剪贴板 / 网关不再拒绝）、权重齐备状态显性并随导入刷新、更多页动作名收口、首份 JVM 单测与 CI testDebugUnitTest 落地。
 
 ===/nianbai/===
 version.txt[CG9T]: F:全仓版本唯一真值源，Gradle / CI / Release 标签 / 订阅源全部从这里取值 | R:code:app/build.gradle.kts,code:.github/workflows/ci.yml,code:scripts/publish_feed.py | A:单行纯文本版本号 | S:版本真值源；每发一包升一个小版本，纯结构轮不升；守卫 check_contracts.py 同时校验 versionCode 与 version.txt 一致
@@ -25,14 +26,14 @@ gen_icons.py[XV3T]: F:几何自绘生成 Android 启动图标资源，无外部�
 config.json[FV9S]: F:声明受管范围、语言环境、索引路径与归档目录排除项 | R:code:scripts/aoci_check.py,code:aoci.code.txt | A:AOCI Volumes 配置 v2 | S:官方默认不提交 .aoci/，本仓为让 CI 跨机器验漂移而提交；文件内不得出现本机绝对路径；curation_exclude 列出的归档不得回潮进索引
 
 ===/nianbai/.github/workflows/===
-ci.yml[FV9S]: F:发版流水线：三闸守门 → 真编译 → 签名校验 → 改名 → 发 Release → 同步订阅源 | R:code:version.txt,code:scripts/check_contracts.py,code:scripts/aoci_check.py,code:scripts/publish_feed.py | A:GitHub Actions workflow | S:Release 与订阅源同步两步限定 main；rc 分支只真编译不出包；契约自检 / UI 门禁 / AOCI 守门都排在 assembleDebug 之前；0.7.2 起去掉 native 的 continue-on-error，加「本地引擎闸门」与「APK 内原生库清单」，缺 libqwen.so 或 libggml*.so 少于 3 个直接判红，不再用 ABI 桩假装成功发版
+ci.yml[FV9S]: F:发版流水线：三闸守门 → 真编译 → 签名校验 → 改名 → 发 Release → 同步订阅源 | R:code:version.txt,code:scripts/check_contracts.py,code:scripts/aoci_check.py,code:scripts/publish_feed.py | A:GitHub Actions workflow | S:Release 与订阅源同步两步限定 main；rc 分支只真编译不出包；契约自检 / UI 门禁 / AOCI 守门都排在 assembleDebug 之前；0.7.2 起去掉 native 的 continue-on-error，加「本地引擎闸门」与「APK 内原生库清单」，缺 libqwen.so 或 libggml*.so 少于 3 个直接判红，不再用 ABI 桩假装成功发版；0.7.3 起 assembleDebug 后跑 testDebugUnitTest，单测红同样不发版
 
 ===/nianbai/contracts/===
 signing.json[FV9T]: F:固定签名契约：包名、证书指纹、冻结声明 | R:code:scripts/check_contracts.py,code:.github/workflows/ci.yml | A:固定签名契约 | S:私钥与密码只在 GitHub Secrets；证书指纹公开无害，CI 用它做覆盖安装守门；换 key 必然要用户卸一次
 model-manifest.json[FV5T]: F:四份 GGUF 模型的文件名 / 尺寸 / 校验 / 模式语义 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/tts/ModelStore.kt,code:contracts/signing.json | A:模型真值清单 | S:只取文件名尺寸校验语义，不取实现；权重不进包，用户自己导入
 
 ===/nianbai/scripts/===
-check_contracts.py[TQ9L]: F:契约自检：模型四件套 / 固定包名与签名 / 版本 / 系统栏适配 / 界面骨架锚点 / IA 反向判据 | R:code:version.txt,code:aoci.code.txt,code:scripts/aoci_check.py | A:现有验证清单唯一真源 | S:播放器反向判据不许回潮；目录页只读、四分面收敛、三分面、书名归切换来源等历史口径都在这里；新守门挂进来也要登记 "aoci_check.py"
+check_contracts.py[TQ9L]: F:契约自检：模型四件套 / 固定包名与签名 / 版本 / 系统栏适配 / 界面骨架锚点 / IA 反向判据 | R:code:version.txt,code:aoci.code.txt,code:scripts/aoci_check.py | A:现有验证清单唯一真源 | S:播放器反向判据不许回潮；目录页只读、四分面收敛、三分面、书名归切换来源等历史口径都在这里；0.7.3 加长文本分段 / 权重状态 / 单测四组判据与教程废话零回潮；新守门挂进来也要登记 "aoci_check.py"
 check_ui_contracts.py[TQ7S]: F:UI 视觉门禁：解析真实 token 色值、WCAG 实算、字号下限、语义注入与深色选中态判据 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ui/Theme.kt,code:docs/DESIGN.md | A:--strict | S:Muted 必须是 @Composable getter + LocalNbMuted 注入；深色次要文字不达 4.5:1 就红；10/11sp 语义小字不许回潮
 aoci_check.py[TQ9L]: F:AOCI 协议级治理守门，校验三卷格式、标签指纹、S 配额、受管覆盖、基线漂移与噪声边界 | R:code:aoci.txt,code:aoci.meta.txt,code:aoci.code.txt,code:.aoci/config.json,code:.aoci/baseline.json | A:--check / --refresh / --selftest / --lookup <关键字> | S:官方 CLI v0.1.1 的二进制在构建环境拿不到，本脚本做等价治理，不假装跑过 aoci verify/check；语义由模型创作，程序只验结构与漂移；--lookup 查不到就说明该维护索引了；不跑 --refresh 重烧地图
 publish_feed.py[OV7M]: F:发版后把最新 APK 与 updates.atom 同步到分发仓，供下载器订阅 | R:code:.github/workflows/ci.yml,code:version.txt | A:订阅源发布脚本 | S:订阅源固定用 raw.githubusercontent.com/main，jsdelivr 的可变引用有 12h 边缘缓存会钉住旧版；附件用无别名 + 版本号文件名，天然不撞旧缓存
@@ -44,7 +45,7 @@ DESIGN.md[SG7T]: F:设计契约：token 唯一真源、IA 与操作归位、组�
 UI整改补丁_v0.7.1.md[SG4S]: F:v0.7.1 UI 整改的 before / after 片段与回滚参照 | R:code:docs/DESIGN.md,code:scripts/check_ui_contracts.py | A:整改记录 | S:P1 Muted 语义注入 / P2 全站 12sp / P3 深色选中态三条 TODO 已全清并接 CI，本文只作记录不改现行值
 
 ===/nianbai/app/===
-build.gradle.kts[FV7T]: F:app 模块构建：包名、版本号、签名配置、依赖与 Compose 开关 | R:code:version.txt,code:contracts/signing.json,code:build.gradle.kts | A:Android application 配置 | S:debug / release 挂同一份 signingConfig；versionCode 与 version.txt 同步递增，包名不许变
+build.gradle.kts[FV7T]: F:app 模块构建：包名、版本号、签名配置、依赖与 Compose 开关 | R:code:version.txt,code:contracts/signing.json,code:app/src/test/java/io/github/zjh1934/nianbai/TextSplitterTest.kt | A:Android application 配置 | S:debug / release 挂同一份 signingConfig；versionCode 与 version.txt 同步递增，包名不许变；testImplementation 只挂 JUnit4
 
 ===/nianbai/app/src/main/===
 AndroidManifest.xml[FV7T]: F:权限、四大组件、前台服务类型与通知权限声明 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ProduceService.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ClipReadActivity.kt | A:应用清单 | S:剪贴板朗读靠透明 Activity 拿前台焦点；Android 13+ 通知权限不给服务照跑只是不显示
@@ -59,11 +60,11 @@ qwen.h[EL9L]: F:上游 qwentts.cpp 的公共 C99 ABI 单头文件 | R:code:app/s
 
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/===
 MainActivity.kt[EU9L]: F:应用唯一入口，装配四 Tab、覆盖层互斥状态机、加号手势、回调与前台服务 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/derive/NbStore.kt | A:MainActivity | S:播放器唯一入口是第 3 个 Tab；顶栏没有播放器圆钮、没有 FullPlayerOverlay、没有 overlay == "player"；0.1.7 砍过、0.6.0 误加回、0.7.2 清掉并写进反向判据；覆盖层单一互斥状态
-ClipReadActivity.kt[EU5T]: F:透明 Activity，拿一次前台焦点读剪贴板后即收 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ClipReader.kt,code:app/src/main/AndroidManifest.xml | A:ClipReadActivity | S:Android 10+ 后台读不到剪贴板，必须靠这个透明页；1500 字上限 / 去重 / 防抖在 ClipReader
+ClipReadActivity.kt[EU5T]: F:透明 Activity，拿一次前台焦点读剪贴板后即收 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ClipReader.kt,code:app/src/main/AndroidManifest.xml | A:ClipReadActivity | S:Android 10+ 后台读不到剪贴板，必须靠这个透明页；单段 1500 字与超长自动分段在 ClipReader
 
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/ui/===
 Chrome.kt[AU9L]: F:顶栏、底部四 Tab 坞、来源切换 Sheet、加号球与扇形、短按输入 Sheet、迷你播放条 | R:code:app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Theme.kt | A:AppTopBar / BottomChrome / ScopeSwitchSheet / OrbFanLayer / ComposeSheet | S:右上角只有停止 ⇄ 继续，不是播放器入口；来源胶囊选中电子书时直接显示书名；长扇形命中用 localToRoot 根坐标 + try/finally 保证收起；Sheet 遮罩原地淡入、只有面板滑
-Pages.kt[AU9L]: F:首页实时预览卡与任务区、调音台、更多页、目录页、阅读页、选章页、日志中心 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/derive/NbModels.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt,code:scripts/check_contracts.py | A:HomePage / RealtimePreviewCard / ChapterHubPage / ReadPage | S:四种来源共用同一套预览卡骨架；目录页纯只读（做好的/在做的/没做的 + 章节名 + 点进去阅读），选章与任务操作归首页；展开看全部文本但卡片总高固定；阅读页逐段独立 SelectionContainer 防拖选崩
+Pages.kt[AU9L]: F:首页实时预览卡与任务区、调音台、更多页、目录页、阅读页、选章页、日志中心 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/derive/NbModels.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt,code:scripts/check_contracts.py | A:HomePage / RealtimePreviewCard / ChapterHubPage / ReadPage | S:四种来源共用同一套预览卡骨架；目录页纯只读（做好的/在做的/没做的 + 章节名 + 点进去阅读），选章与任务操作归首页；展开看全部文本但卡片总高固定；阅读页逐段独立 SelectionContainer 防拖选崩；0.7.3 调音台按 modelTick 刷权重三态、更多页动作名收成纯动作
 SwipeReveal.kt[AU7M]: F:左右滑协调器、动态裁切形状与松手弹簧 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ui/Motion.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt | A:SwipeRevealCoordinator / SwipeReveal | S:两侧共用按整侧总宽归一化的渐显函数，左滑两块错峰长出；行满屏宽、卡片内缩，动作块贴屏幕边；竖向先动就把手势还给列表；协调器保证同时只开一行
 Theme.kt[CU8M]: F:颜色 token、Glyph 自绘、NianBaiTheme 语义注入与选中态 helper | R:code:scripts/check_ui_contracts.py,code:docs/DESIGN.md | A:Blue / Muted / LocalNbMuted / nbSelectionBg / nbSelectionFg | S:Muted 是 @Composable getter + LocalNbMuted 注入，深色取 MutedDark；LocalNbMuted 默认值必须直接用 MutedLight，不能引用 getter，否则 provider 缺失时递归；深色选中态不用亮 BlueLo 实底
 Motion.kt[CU3T]: F:弹簧参数常量集中处 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ui/Chrome.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/SwipeReveal.kt | A:TbMotion | S:改手感只改这里，别在页面里另写魔法数
@@ -94,12 +95,12 @@ ListenState.kt[DP3T]: F:断点续听按书名 + 章名持久化 | R:code:app/src
 
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/core/book/===
 BookParser.kt[DB7T]: F:txt / epub 导入，按章建任务 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TocRules.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt | A:Chapter / Book | S:导入新书要清掉上一本书的勾章，否则新书队列不动；多条目录规则自动选优
-TextSplitter.kt[DB7T]: F:句读优先切块，上游一次最多稳吃约 40~50 字 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/tts/SynthRunner.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt | A:TextSplitter | S:按字数硬切会出现「，林」「上，」这种块首；句读优先、字数只是上限
+TextSplitter.kt[DB7T]: F:两级句读切分：longChunks 先把长文本分成 <=1500 字多段，split 再切 40~50 字小块 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ClipReader.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayServer.kt,code:app/src/test/java/io/github/zjh1934/nianbai/TextSplitterTest.kt | A:TextSplitter | S:按字数硬切会出现「，林」「上，」这种块首；两级都句读优先、字数只是上限；纯函数可 JVM 单测
 TocRules.kt[DB7T]: F:章节切分规则集 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/book/BookParser.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt | A:TocRule / TocRules | S:对照老听本语义重写，不复制实现；选优失败要留整本兜底
 ReadingState.kt[DP5T]: F:阅读进度与书签，按书名 + 章名记 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/audio/ListenState.kt | A:ReadingState | S:阅读页逐段独立容器，别把整章包一个 SelectionContainer（回收后拖选崩）
 
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/core/request/===
-GatewayServer.kt[IN7S]: F:本机网关：内置网页、health / openapi / jobs、Token 鉴权 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayContract.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/request/Haptics.kt | A:GatewayServer | S:默认关；绑定默认只 127.0.0.1；1500 字上限；旧 /speak 继续兼容；网关 v1 用 problem+json 错误码
+GatewayServer.kt[IN7S]: F:本机网关：内置网页、health / openapi / jobs、Token 鉴权 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayContract.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt | A:GatewayServer | S:默认关；只绑 127.0.0.1；超长按句读分成多条任务、不再 413，回 parts 段数；旧 /speak 继续兼容
 GatewayContract.kt[IN7T]: F:网关 v1 契约语义，只做「建任务」形态 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/request/GatewayServer.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/request/RequestArchive.kt | A:GatewayContract | S:对照老听本契约语义重写，不复制实现
 RelayClient.kt[IN7T]: F:跨网中继：私有仓信箱拉取、删请求、三态震动 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/request/RequestArchive.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ProduceService.kt | A:RelayClient | S:点一次拉一次，前台服务里每 60 秒轮询受系统省电策略影响可能被拉长
 RemoteClient.kt[IN7T]: F:远端 / 局域网后端请求与连通性探测 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/tts/SynthRunner.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt | A:RemoteClient | S:探测失败翻中文短码；失败自动重做次数记进日志
@@ -110,7 +111,7 @@ Haptics.kt[AU3T]: F:震动反馈封装 | R:code:app/src/main/java/io/github/zjh1
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/core/service/===
 ProduceService.kt[RW9S]: F:前台制作服务：后台合成不掐断、通知常驻、被回收自动拉起、中继轮询 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/tts/SynthRunner.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/audio/PlayNotif.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/service/KeepAlive.kt | A:ProduceService | S:停止按钮在 autoResume=true 时曾没真停；通知里停止/继续与重做失败块都走同一份回调；断点接着做，已做好的块不重做
 FloatingBallService.kt[RU7M]: F:系统悬浮球：实时几/几块与失败数、拖动、大小透明度、四键 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ClipReader.kt,code:app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt | A:FloatingBallService | S:要手动授权，国产 ROM 可能还要额外开「后台弹出界面」；球上数字读 derive，不自己算
-ClipReader.kt[EU5T]: F:剪贴板朗读球的分块、建任务与做完自动播 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ClipReadActivity.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt | A:ClipReader | S:1500 字上限 / 去重 / 防抖 / 三态；Android 10+ 必须先拿前台焦点
+ClipReader.kt[EU5S]: F:剪贴板朗读球的分块、建任务与做完自动播 | R:code:app/src/main/java/io/github/zjh1934/nianbai/ClipReadActivity.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt | A:ClipReader | S:单段 1500 字，超长按句读分成多条任务；去重 / 防抖 / 三态；Android 10+ 必须先拿前台焦点
 KeepAlive.kt[RR5T]: F:开机与覆盖升级按开关恢复服务 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ResumeReceiver.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/service/ServiceResume.kt | A:KeepAlive | S:恢复要读用户开关，别无条件自启
 PlaybackActions.kt[RU3T]: F:通知 / 线控动作到播放回调的映射 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/audio/PlaySession.kt,code:app/src/main/java/io/github/zjh1934/nianbai/core/audio/WavPlayer.kt | A:PlaybackActions | S:动作只转发，不另起播放状态
 ResumeReceiver.kt[RR3T]: F:开机广播接收 | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/service/KeepAlive.kt,code:app/src/main/AndroidManifest.xml | A:ResumeReceiver | S:只做转发，恢复逻辑在 ServiceResume
@@ -123,3 +124,6 @@ SynthErrors.kt[SO5T]: F:qt_status / HTTP / 缺权重翻成中文短句 | R:code:
 
 ===/nianbai/app/src/main/java/io/github/zjh1934/nianbai/core/backup/===
 BackupIO.kt[DR7M]: F:备份 / 恢复 / 老听本迁移 zip | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/derive/NbStore.kt,code:app/src/main/java/io/github/zjh1934/nianbai/ui/Pages.kt | A:BackupIO | S:恢复前先预览包内容，当前状态留 .pre-restore；老听本键名是宽容猜测，正文按声册句读重切，WAV 与失败状态不继承
+
+===/nianbai/app/src/test/java/io/github/zjh1934/nianbai/===
+TextSplitterTest.kt[EU3T]: F:TextSplitter 两级切分的 JVM 单测：句读边界 / 块首不落标点 / 长文本分段不丢字 / CRLF | R:code:app/src/main/java/io/github/zjh1934/nianbai/core/book/TextSplitter.kt,code:.github/workflows/ci.yml | A:TextSplitterTest | S:CI 跑 testDebugUnitTest；纯函数不依赖 Android Context

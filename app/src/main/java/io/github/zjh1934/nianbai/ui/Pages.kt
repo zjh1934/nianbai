@@ -667,7 +667,7 @@ fun RealtimePreviewCard(d: NbDerive, onToast: (String) -> Unit, onSegClick: (Int
 
 /** ② 调音台：音色三模式 / 九个预设音色 / 描述预设 / 九项采样参数 / 朗读语义，全部真接。 */
 @Composable
-fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Unit = {}) {
+fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Unit = {}, modelTick: Int = 0) {
     val state by repo.state.collectAsState()
     val p = state.params
     val ctx = androidx.compose.ui.platform.LocalContext.current
@@ -687,7 +687,13 @@ fun MixerPage(repo: NbRepository, onToast: (String) -> Unit, onPreview: () -> Un
         Text("调音台", fontSize = 17.sp, fontWeight = FontWeight.Bold,
             color = MaterialTheme.colorScheme.onSurface)
         Spacer(Modifier.height(4.dp))
-        Text("上游 qwentts.cpp · ${VoiceModes.label(mode)} · ${if (NativeTts.available) NativeTts.version else "引擎 .so 未编译"}",
+        val ms = remember(mode, modelTick) { ModelStore.status(ctx, mode) }
+        val engineLine = when {
+            !NativeTts.available -> "本地引擎未就绪"
+            !ms.ready -> "缺 ${ms.missing.size} 份权重"
+            else -> "权重齐全"
+        }
+        Text("上游 qwentts.cpp · ${VoiceModes.label(mode)} · $engineLine",
             fontSize = 12.sp, color = Muted)
         Spacer(Modifier.height(12.dp))
         SoftCard(Modifier.fillMaxWidth()) {
@@ -999,10 +1005,11 @@ fun MorePage(
     onClearUpdateSkip: () -> Unit = {},
     updateStateText: String = "",
     version: String = "0",
+    modelTick: Int = 0,
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val state by repo.state.collectAsState()
-    val ms = ModelStore.status(ctx, state.voiceMode)
+    val ms = remember(state.voiceMode, modelTick) { ModelStore.status(ctx, state.voiceMode) }
     var remoteUrl by remember { mutableStateOf(state.remote.url) }
     var remoteToken by remember { mutableStateOf(state.remote.token) }
     var lanUrl by remember { mutableStateOf(state.lan.url) }
@@ -1026,27 +1033,27 @@ fun MorePage(
             Text(if (ms.ready) "当前模式权重已齐备" else "缺：" + ms.missing.joinToString("、"),
                 fontSize = 14.sp, color = MaterialTheme.colorScheme.onSurface)
             Spacer(Modifier.height(4.dp))
-            Text(if (NativeTts.available) NativeTts.version else "引擎 .so 未随包编译（本地合成不可用）",
+            Text(if (NativeTts.available) NativeTts.version else "本地引擎未就绪",
                 fontSize = 12.sp, color = Muted)
             Spacer(Modifier.height(10.dp))
             Row {
-                SmallPill("导入模型文件（GGUF）") { onImportModel() }
+                SmallPill("导入 GGUF") { onImportModel() }
                 Spacer(Modifier.width(8.dp))
-                SmallPill("复制 4 个地址") { onCopy(ModelLinks.all(true)); onToast("四条地址已复制，粘进下载器就是四行") }
+                SmallPill("复制 4 个地址") { onCopy(ModelLinks.all(true)); onToast("已复制 4 条地址") }
                 Spacer(Modifier.width(8.dp))
-                SmallPill("备用 4 个") { onCopy(ModelLinks.all(false)); onToast("原仓地址已复制") }
+                SmallPill("备用地址") { onCopy(ModelLinks.all(false)); onToast("已复制") }
             }
             if (state.voiceMode == "base") {
                 Spacer(Modifier.height(8.dp))
-                SmallPill(if (state.voiceRef.isBlank()) "导入参考音频（WAV）" else "重选参考音频") { onImportVoiceRef() }
+                SmallPill(if (state.voiceRef.isBlank()) "导入参考音频" else "重选参考音频") { onImportVoiceRef() }
             }
         }
         GroupLabel("连接")
         SoftCard(Modifier.fillMaxWidth()) {
             FieldLine("远端请求 · HTTP 地址", remoteUrl) { remoteUrl = it }
-            FieldLine("远端 Token（可空）", remoteToken) { remoteToken = it }
+            FieldLine("远端 Token", remoteToken) { remoteToken = it }
             FieldLine("局域网请求 · HTTP 地址", lanUrl) { lanUrl = it }
-            FieldLine("网关 Token（空 = 不鉴权）", state.gatewayToken) { repo.setGatewayToken(it) }
+            FieldLine("网关 Token", state.gatewayToken) { repo.setGatewayToken(it) }
             Spacer(Modifier.height(6.dp))
             Row {
                 SmallPill("保存地址") {
@@ -1276,22 +1283,22 @@ fun MorePage(
         }
         GroupLabel("软件")
         SoftCard(Modifier.fillMaxWidth()) {
-            MoreRow("运行日志中心（分级筛选 / 搜索 / 快照）") { onOpenLog() }
+            MoreRow("运行日志中心") { onOpenLog() }
             MoreRow("复制脱敏诊断摘要") { onCopy(EventLog.summary(ctx, version)) }
             MoreRow("导出完整日志") { onExportLog() }
-            MoreRow("上传诊断日志（纯文本）") { onUploadLog() }
-            MoreRow("上传诊断日志（带一张截图）") { onUploadLogImage() }
-            MoreRow("上传诊断日志（最多 3 张图）") { onUploadImages() }
-            MoreRow("成品音频库（试听 / 移除 / 导出）") { onOpenLibrary() }
-            MoreRow("后台保活设置（电池优化 / 自启动）") { onOpenKeepAlive() }
+            MoreRow("上传诊断日志 · 纯文本") { onUploadLog() }
+            MoreRow("上传诊断日志 · 带图") { onUploadLogImage() }
+            MoreRow("上传诊断日志 · 多图") { onUploadImages() }
+            MoreRow("成品音频库") { onOpenLibrary() }
+            MoreRow("后台保活设置") { onOpenKeepAlive() }
             MoreRow("选导出目录") { onPickExportTree() }
             MoreRow("导出章成品到已选目录") { onExportAudio() }
-            MoreRow("导出章成品为 M4A（AAC）") { onExportM4a() }
-            MoreRow("备份到 zip（含音频 WAV）") { onBackup(true) }
-            MoreRow("备份到 zip（不含音频）") { onBackup(false) }
-            MoreRow("从 zip 恢复 / 导入老听本导出包") { onRestore() }
+            MoreRow("导出章成品为 M4A") { onExportM4a() }
+            MoreRow("备份到 zip · 含音频") { onBackup(true) }
+            MoreRow("备份到 zip · 不含音频") { onBackup(false) }
+            MoreRow("从 zip 恢复") { onRestore() }
             MoreRow("拉取一次中继请求") { onPullRelay() }
-            MoreRow("检查更新（只读公开订阅）") { onCheckUpdate() }
+            MoreRow("检查更新") { onCheckUpdate() }
             MoreRow("跳过这个版本") { onSkipUpdate() }
             MoreRow("清掉跳过的版本") { onClearUpdateSkip() }
             if (updateStateText.isNotBlank())

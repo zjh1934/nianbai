@@ -41,14 +41,16 @@ https://raw.githubusercontent.com/zjh1934/nianbai-apk/main/updates.atom
 ## 构建
 
 CI（GitHub Actions）用 JDK 17 + Gradle 8.9 真编译 `assembleDebug`，依次跑契约自检 /
-UI 视觉门禁 / AOCI 认知索引守门 / 本地引擎闸门 / 包名签名双校验，再发 Release 同步订阅源。
+UI 视觉门禁 / AOCI 认知索引守门 / 本地引擎闸门 / `testDebugUnitTest` / 包名签名双校验 /
+APK 内原生库清单，再发 Release 同步订阅源。
 本地无 Android SDK 时可跑 `python3 scripts/check_contracts.py`。
 
 ## 路线
 
 ☑ G-0 立项 → ☑ G-1 空壳可装 → ◐ G-2 引擎竖切（CI 闸门已过，真机短句待验）→
-◐ G-3 派生与切分 → ◐ G-4 组件与深浅 → ◐ G-5 任务页 → ◐ G-6 阅读侧 → ◐ G-7 迁移 →
-☐ P1 界面收口 / ☐ P2 功能对账 / ☑ P3 身份重定
+◐ G-3 派生与切分（长文本分段已接，六类旧 bug 单测仍欠）→ ◐ G-4 组件与深浅 →
+◐ G-5 任务页 → ◐ G-6 阅读侧 → ◐ G-7 迁移 →
+◐ P1 界面收口 / ◐ P2 功能对账 / ☑ P3 身份重定
 
 许可与来源见 `NOTICE.md`；项目约定见 `AGENTS.md`；逐文件认知见 `aoci.code.txt`；
 活儿清单见仓外 `声册_任务看板.md`。

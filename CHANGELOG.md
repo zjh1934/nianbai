@@ -1,5 +1,13 @@
 # 声册 · 更新记录
 
+## v0.7.3
+
+- 长文本 >1500 字不再拒绝：`TextSplitter.longChunks` 按句读分成多条任务，剪贴板朗读与本机网关都接上；网关不再回 413，返回 `parts` 段数
+- 权重齐备状态显性：调音台三态（权重齐全 / 缺 N 份权重 / 本地引擎未就绪），导入 GGUF 后 `modelTick` 立即刷新；更多页列出缺哪几份
+- 更多页动作名收成纯动作，去掉括号说明与教程式 toast；网关网页 Token 标签收口
+- 首份 JVM 单测 `TextSplitterTest`：句读边界、块首不落标点、长文本分段不丢字、CRLF；CI 接 `testDebugUnitTest`
+- 0.7.2 发版核对完成：main CI 全绿、Release 资产、订阅源指向、APK 内 `libqwen.so` + 3 个 `libggml*.so` 实查
+
 ## v0.7.2
 
 - 显示名改**声册**（原名念白）；只动显示层，包名 / 签名 / 仓库名 / APK 文件名 / 订阅源 URL 全不动，直接覆盖 0.7.1

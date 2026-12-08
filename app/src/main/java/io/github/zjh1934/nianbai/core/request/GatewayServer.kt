@@ -1,6 +1,7 @@
 package io.github.zjh1934.nianbai.core.request
 
 import android.content.Context
+import io.github.zjh1934.nianbai.core.book.TextSplitter
 import io.github.zjh1934.nianbai.core.derive.NbRepository
 import io.github.zjh1934.nianbai.core.diag.EventLog
 import kotlinx.coroutines.CoroutineScope
@@ -20,7 +21,7 @@ import java.net.ServerSocket
  * v0.7.0 · 本机网关按老听本 gateway 契约补全：GET / 内置网页、/v1/health、
  * /v1/openapi.json、/v1/jobs，POST /v1/speak（旧 /speak 继续兼容）。
  * 错误体永远是 application/problem+json，绝不回 HTML；Token 为空时不鉴权，
- * 填了就必须 Bearer 对上；>1500 字 413；音色字段静默丢弃。
+ * 填了就必须 Bearer 对上；>1500 字按句读分成多条任务，不再 413；音色字段静默丢弃。
  * 默认关、只绑 127.0.0.1、零其他出站；日志只记字符数，正文一个字不落。
  */
 class GatewayServer(
@@ -94,7 +95,7 @@ class GatewayServer(
                     .put("info", JSONObject().put("title", "声册语音网关").put("version", "1"))
                     .put("paths", JSONObject()
                         .put(GatewayContract.PATH_SPEAK, JSONObject().put("post", JSONObject()
-                            .put("summary", "把文字加入本机合成队列，最多 ${GatewayContract.MAX_CHARS} 字")))
+                            .put("summary", "把文字加入本机合成队列，超过 ${GatewayContract.MAX_CHARS} 字自动分成多条任务")))
                         .put(GatewayContract.PATH_HEALTH, JSONObject().put("get", JSONObject()))
                         .put(GatewayContract.PATH_JOBS, JSONObject().put("get", JSONObject())))
                     .put("ignoredFields", org.json.JSONArray(GatewayContract.IGNORED_FIELDS.toList()))
@@ -135,17 +136,20 @@ class GatewayServer(
                 EventLog.w(ctx, EventLog.Tag.NET, "GATEWAY_REJECT", "reason=empty")
                 problem(o, 400, "empty_text", "text 是空的")
             }
-            text.length > GatewayContract.MAX_CHARS -> {
-                EventLog.w(ctx, EventLog.Tag.NET, "GATEWAY_REJECT", "reason=too_long chars=${text.length}")
-                problem(o, 413, "text_too_long", "最多 ${GatewayContract.MAX_CHARS} 字")
-            }
             else -> {
+                // 超长文本不再 413：按句读先分成 <=1500 字的多条任务，每条再切小块。
+                val parts = if (text.length > GatewayContract.MAX_CHARS)
+                    TextSplitter.longChunks(text, GatewayContract.MAX_CHARS) else listOf(text)
                 RequestArchive.add(ctx, RequestArchive.GATEWAY, text)
-                val msg = repo.addTask(text, "局域网请求", origin = "gateway")
+                val before = repo.state.value.tasks.map { it.id }.toSet()
+                var lastMsg = ""
+                for (part in parts) lastMsg = repo.addTask(part, "局域网请求", origin = "gateway")
+                val added = repo.state.value.tasks.count { it.id !in before }
                 EventLog.i(ctx, EventLog.Tag.NET, "GATEWAY_SPEAK",
-                    "chars=${text.length} ignoredFields=$dropped ms=${System.currentTimeMillis() - t0}")
+                    "chars=${text.length} parts=${parts.size} added=$added ignoredFields=$dropped ms=${System.currentTimeMillis() - t0}")
                 reply(o, 200, JSONObject().put("ok", true).put("chars", text.length)
-                    .put("queued", true).put("note", msg.take(40)).toString())
+                    .put("parts", parts.size).put("queued", added > 0)
+                    .put("note", lastMsg.take(40)).toString())
             }
         }
     }

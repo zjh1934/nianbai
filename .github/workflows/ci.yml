@@ -83,13 +83,28 @@ jobs:
           gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
           CODE=${PIPESTATUS[0]}
           if [ "$CODE" != "0" ]; then
-            ERRS=$(grep -n -E '^e: |error:|FAILURE:|Unresolved reference|None of the following|Type mismatch|What went wrong|^\* Try:' /tmp/gradle.log | head -40)
+            ERRS=$(grep -n -E -A6 '^e: |error:|FAILURE:|Unresolved reference|None of the following|Type mismatch|What went wrong|^\* Try:' /tmp/gradle.log | head -90)
             if [ -z "$ERRS" ]; then ERRS=$(tail -40 /tmp/gradle.log); fi
             printf '%s\n' "$ERRS" | while IFS= read -r line; do
               echo "::error title=Gradle::$line"
             done
             echo "===== gradle.log 尾部 ====="
             tail -80 /tmp/gradle.log
+          fi
+          exit "$CODE"
+
+      - name: 单元测试 TextSplitter
+        run: |
+          set +e
+          gradle testDebugUnitTest --no-daemon --stacktrace 2>&1 | tee /tmp/test.log
+          CODE=${PIPESTATUS[0]}
+          if [ "$CODE" != "0" ]; then
+            ERRS=$(grep -n -E '^e: |error:|FAILED|FAILURE:|Unresolved reference|AssertionError|What went wrong|TextSplitterTest' /tmp/test.log | head -40)
+            if [ -z "$ERRS" ]; then ERRS=$(tail -60 /tmp/test.log); fi
+            printf '%s\n' "$ERRS" | while IFS= read -r line; do
+              echo "::error title=UnitTest::$line"
+            done
+            tail -80 /tmp/test.log
           fi
           exit "$CODE"
 
@@ -147,23 +162,23 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.V }}
-          name: 声册 v${{ env.V }} · 引擎随包 / 演示清零 / 改名声册
+          name: 声册 v${{ env.V }} · 长文本自动分段 / 权重状态 / 单测
           body: |
             ## 声册 v${{ env.V }}
 
-            显示名由「念白」改为**声册**。`app_name`、通知、网关网页、订阅源标题与文档标题已换；
-            **固定包名 `io.github.zjh1934.nianbai`、固定签名证书、仓库名、APK 文件名、订阅源 URL
-            一个都没动**——直接覆盖 0.7.1，不用卸载，下载器订阅链接也不用换。
+            固定包名 `io.github.zjh1934.nianbai`、固定签名证书、仓库名、APK 文件名、订阅源 URL
+            一个都没动——直接覆盖 0.7.2，不用卸载，下载器订阅链接也不用换。
 
             ### 本版改动
-            - **本地引擎真随包**：CI 真跑上游 qwentts.cpp 交叉编译，去掉「失败不阻断发版」的假成功闸；
-              缺 NDK / 缺 `libqwen.so` / `libggml*.so` 少于 3 个直接判红；APK 内原生库清单硬校验
-            - **演示数据清零**：六个写死常量（书名、进度、块数、分面计数、水浒演示正文）全删，
-              任务行改读 `NbDerive` 真值
-            - **教程废话清零**：目录页、日志空态、浏览文件页、删除确认、网关网页里的说明句全删
-            - **分面收回三项**：全部 / 合成中 / 已完成，计数走派生（0.6.0 擅自扩成六分面已纠正）
-            - **logo 重画**：「开卷成声」作废，改深底白色极简几何（丙·环），5 档密度 + 自适应图标全套重出
-            - **治理**：AOCI 三卷 + 仓外「声册 · 任务看板」第二份认知，G 路线项目规划落地
+            - **长文本不再被 1500 字挡回**：剪贴板朗读与本机网关按句读自动分成多条任务，
+              每条再切 40~50 字小块；网关不再回 413，返回 `parts` 段数
+            - **权重齐备状态显性**：调音台显示「权重齐全 / 缺 N 份权重 / 本地引擎未就绪」，
+              导入 GGUF 后立即刷新；更多页继续列出缺哪几份
+            - **更多页文案收口**：动作名收成纯动作，去掉括号说明与教程式 toast
+            - **首份 JVM 单测**：`TextSplitterTest` 覆盖句读边界、块首不落标点、
+              长文本分段不丢字、CRLF；CI 接 `testDebugUnitTest`
+            - **上一版核对完成**：0.7.2 的 Release 资产、订阅源指向、APK 内
+              `libqwen.so` + 3 个 `libggml*.so` 已实查
 
             ### 如实说
             四份 GGUF 权重仍由用户在「更多」里导入，不进 APK；引擎随包 ≠ 装好就能出声，
