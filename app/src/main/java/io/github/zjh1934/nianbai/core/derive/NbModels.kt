@@ -84,6 +84,8 @@ data class NbState(
     val gatewayToken: String = "",               // 网关 Bearer Token（空 = 不鉴权）
     val lastExportResult: String = "",           // 导出结果可回看（老听本 AudioOps）
     val previewText: String = PreviewText.DEFAULT, // 试听念的那句话，随右上角保存落盘
+    val refText: String = "",                    // base 模式参考音频对应文本（ICL 模式 B）
+    val profiles: String = "",                   // 0.7.7 三种音色模式各自一份完整档案，JSON
 )
 
 /** 唯一真值：首页卡、分面、任务行、播放器、通知全部读这一份派生结果。 */

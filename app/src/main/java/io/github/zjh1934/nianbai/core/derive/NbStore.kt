@@ -169,6 +169,34 @@ class NbRepository(private val ctx: Context) {
             activeBook = if (s.activeBook == b.title) "" else s.activeBook) }
     }
     fun setVoiceMode(v: String) { noteSetting("voiceMode"); update { it.copy(voiceMode = v) } }
+    fun setRefText(v: String) { noteSetting("refText"); update { it.copy(refText = v) } }
+
+    /**
+     * 0.7.7 · 切模式＝切整套档案：旧模式的当前设置先存回去，再载入目标模式那一套展开。
+     * 三种模式的语言 / 9 项采样 / 预设库 / 试听文字 / 通用开关互不覆盖。
+     */
+    fun switchProfile(to: String) {
+        if (to !in VoiceProfiles.MODES) return
+        noteSetting("voiceMode")
+        update { s ->
+            val map = VoiceProfiles.decode(s.profiles, s).toMutableMap()
+            map[s.voiceMode] = VoiceProfiles.snapshot(s)
+            val next = VoiceProfiles.applied(s, map.getValue(to))
+            next.copy(profiles = VoiceProfiles.encode(map))
+        }
+        EventLog.i(ctx, EventLog.Tag.SET, "PROFILE_SWITCH", "to=$to")
+    }
+
+    /** 保存某一份档案；若就是当前模式，同时展开到全局字段供引擎链路读。 */
+    fun saveProfile(p: VoiceProfile) {
+        noteSetting("profile")
+        update { s ->
+            val map = VoiceProfiles.decode(s.profiles, s).toMutableMap()
+            map[p.mode] = p
+            val next = if (p.mode == s.voiceMode) VoiceProfiles.applied(s, p) else s
+            next.copy(profiles = VoiceProfiles.encode(map))
+        }
+    }
     fun setSpeaker(v: String) { noteSetting("speaker"); update { it.copy(speaker = v) } }
     fun setPreset(v: String) { noteSetting("presetId"); update { it.copy(presetId = v) } }
     fun setVoiceRef(v: String) { noteSetting("voiceRef"); update { it.copy(voiceRef = v) } }
@@ -251,6 +279,7 @@ class NbRepository(private val ctx: Context) {
                 put("voiceRef", s.voiceRef); put("nonVerbal", s.nonVerbal); put("siteNoise", s.siteNoise)
                 put("gapMs", s.gapMs); put("gateRetries", s.gateRetries); put("extraInstruct", s.extraInstruct)
                 put("previewText", s.previewText)
+                put("refText", s.refText); put("profiles", s.profiles)
                 put("playMode", s.playMode); put("speed", s.speed.toDouble())
                 put("lowBatteryGuard", s.lowBatteryGuard); put("autoResume", s.autoResume)
                 put("theme", s.theme); put("fontScale", s.fontScale.toDouble())
@@ -314,6 +343,8 @@ class NbRepository(private val ctx: Context) {
                 gapMs = r.optInt("gapMs", 300), gateRetries = r.optInt("gateRetries", 1),
                 extraInstruct = r.optString("extraInstruct", ""),
                 previewText = r.optString("previewText", PreviewText.DEFAULT),
+                refText = r.optString("refText", ""),
+                profiles = r.optString("profiles", ""),
                 playMode = r.optInt("playMode", 0), speed = r.optDouble("speed", 1.0).toFloat(),
                 lowBatteryGuard = r.optBoolean("lowBatteryGuard", true), autoResume = r.optBoolean("autoResume", true),
                 theme = r.optInt("theme", 0), fontScale = r.optDouble("fontScale", 1.0).toFloat(),
