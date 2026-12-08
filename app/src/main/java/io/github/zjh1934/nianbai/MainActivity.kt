@@ -361,7 +361,7 @@ private fun AppShell() {
                     if (imgs.size > 1) imgs.drop(1) else emptyList())
             }
             toast(if (ok) "诊断日志已传到 $msg（${imgs.size} 张图）" else "上传失败：$msg")
-            EventLog.i(ctx, EventLog.Tag.UI, "LOG_UPLOAD_CLICK", "ok=$ok image=${img != null}")
+            EventLog.i(ctx, EventLog.Tag.UI, "LOG_UPLOAD_CLICK", "ok=$ok images=${imgs.size}")
         }
     }
 
@@ -541,8 +541,9 @@ private fun AppShell() {
                                 onUploadImages = { pickLogImages.launch("image/*") },
                                 onOpenGatewayWeb = {
                                     try {
-                                        startActivity(Intent(Intent.ACTION_VIEW,
-                                            Uri.parse("http://127.0.0.1:${state.gatewayPort}${GatewayContract.PATH_ROOT}")))
+                                        ctx.startActivity(Intent(Intent.ACTION_VIEW,
+                                            Uri.parse("http://127.0.0.1:${state.gatewayPort}${GatewayContract.PATH_ROOT}"))
+                                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                                     } catch (_: Throwable) { toast("没有能打开网页的浏览器") }
                                 },
                                 onClearUpdateSkip = { clearSkip() },
