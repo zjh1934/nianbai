@@ -26,13 +26,23 @@ object RelayClient {
 
     /** 返回 (拉到几条, 出错原因)。失败不删请求文件，下次还能重试。 */
     fun pull(ctx: Context, repoPath: String, token: String, store: NbRepository): Pair<Int, String> {
+        val t0 = System.currentTimeMillis()
+        EventLog.i(ctx, EventLog.Tag.NET, "RELAY_PULL_START", "configured=${repoPath.isNotBlank()}")
         if (repoPath.isBlank()) return 0 to "还没填仓库 owner/repo"
         val base = "https://api.github.com/repos/${repoPath.trim()}/contents/requests"
         val list = try {
             val c = conn(base, token, "GET")
-            if (c.responseCode !in 200..299) return 0 to "列目录 HTTP ${c.responseCode}"
+            val code = c.responseCode
+            EventLog.d(ctx, EventLog.Tag.NET, "RELAY_LIST", "http=$code ms=${System.currentTimeMillis() - t0}")
+            if (code !in 200..299) {
+                EventLog.e(ctx, EventLog.Tag.NET, "RELAY_LIST_FAIL", "http=$code")
+                return 0 to "列目录 HTTP $code"
+            }
             JSONArray(text(c))
-        } catch (t: Throwable) { return 0 to (t.message ?: t.javaClass.simpleName) }
+        } catch (t: Throwable) {
+            EventLog.e(ctx, EventLog.Tag.NET, "RELAY_LIST_FAIL", "err=${t.javaClass.simpleName}")
+            return 0 to (t.message ?: t.javaClass.simpleName)
+        }
         var n = 0
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
@@ -51,7 +61,8 @@ object RelayClient {
             if (content.isBlank()) continue
             RequestArchive.add(ctx, RequestArchive.RELAY, content)
             store.addTask(content, "远端请求", origin = "relay")
-            EventLog.log(ctx, "RELAY_PULL", "chars=${content.length}")
+            EventLog.i(ctx, EventLog.Tag.NET, "RELAY_CONSUME",
+                "chars=${content.length} ms=${System.currentTimeMillis() - t0}")
             n++
             // 删掉请求文件，避免下次重复；删不掉不回滚任务
             try {
@@ -61,10 +72,15 @@ object RelayClient {
                     del.outputStream.use { it.write(
                         org.json.JSONObject().put("message", "nianbai: consumed")
                             .put("sha", sha).toString().toByteArray(Charsets.UTF_8)) }
-                    del.responseCode; del.disconnect()
+                    val dc = del.responseCode; del.disconnect()
+                    EventLog.d(ctx, EventLog.Tag.NET, "RELAY_DELETE", "http=$dc")
                 }
-            } catch (_: Throwable) { }
+            } catch (t: Throwable) {
+                EventLog.w(ctx, EventLog.Tag.NET, "RELAY_DELETE_FAIL", "err=${t.javaClass.simpleName}")
+            }
         }
+        EventLog.i(ctx, EventLog.Tag.NET, "RELAY_PULL_DONE",
+            "pulled=$n ms=${System.currentTimeMillis() - t0}")
         return n to ""
     }
 }

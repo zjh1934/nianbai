@@ -1,5 +1,7 @@
 package io.github.zjh1934.nianbai.core.audio
 
+import io.github.zjh1934.nianbai.core.diag.EventLog
+
 import android.content.Context
 import android.media.MediaPlayer
 import android.media.PlaybackParams
@@ -55,6 +57,9 @@ class WavPlayer(
         val hit = resume?.let { r -> queue.indexOfFirst { it.absolutePath == r.trackId } } ?: -1
         idx = if (hit >= 0) hit else startIndex.coerceIn(0, queue.lastIndex)
         val seek = if (hit >= 0) resume!!.ms else 0L
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_START",
+            "tracks=${queue.size} index=$idx resumeMs=$seek queue=${EventLog.hash(queueId)}")
+        EventLog.state("play", "playing:${queue.size}")
         playCurrent(seek)
     }
 
@@ -96,6 +101,7 @@ class WavPlayer(
         }
     }
     private fun onEnded() {
+        EventLog.i(ctx, EventLog.Tag.PLAY, "TRACK_ENDED", "index=$idx total=${queue.size}")
         val (mode, _) = cfg()
         when (mode) {
             2 -> idx = (idx + 1) % queue.size
@@ -105,19 +111,36 @@ class WavPlayer(
         playCurrent()
     }
     private fun finish() {
+        EventLog.i(ctx, EventLog.Tag.PLAY, "QUEUE_FINISHED", "total=${queue.size}")
         if (queueId.isNotEmpty()) ListenState.clear(ctx, queueId)
         stop()
     }
-    fun next() { if (queue.isEmpty()) return; idx = (idx + 1) % queue.size; playCurrent() }
-    fun prev() { if (queue.isEmpty()) return; idx = (idx - 1 + queue.size) % queue.size; playCurrent() }
-    fun seekTo(ms: Long) { try { mp?.seekTo(ms.toInt()) } catch (_: Throwable) { } }
+    fun next() {
+        if (queue.isEmpty()) return
+        idx = (idx + 1) % queue.size
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_NEXT", "index=$idx")
+        playCurrent()
+    }
+    fun prev() {
+        if (queue.isEmpty()) return
+        idx = (idx - 1 + queue.size) % queue.size
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_PREV", "index=$idx")
+        playCurrent()
+    }
+    fun seekTo(ms: Long) {
+        try { mp?.seekTo(ms.toInt()); EventLog.d(ctx, EventLog.Tag.PLAY, "PLAY_SEEK", "ms=$ms") } catch (_: Throwable) { }
+    }
     fun pause() {
         try { mp?.takeIf { it.isPlaying }?.pause() } catch (_: Throwable) { }
         savePos(); _ui.value = _ui.value.copy(playing = false)
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_PAUSE", "index=$idx pos=${_ui.value.positionMs}")
+        EventLog.state("play", "paused")
     }
     fun resume() {
         try { mp?.start(); applySpeed() } catch (_: Throwable) { return }
         _ui.value = _ui.value.copy(playing = true)
+        EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_RESUME", "index=$idx speed=${cfg().second}")
+        EventLog.state("play", "playing:${queue.size}")
     }
     private fun savePos() {
         if (queueId.isNotEmpty() && queue.isNotEmpty()) {
@@ -127,6 +150,7 @@ class WavPlayer(
     }
     fun position(): Int = try { mp?.currentPosition ?: 0 } catch (_: Throwable) { 0 }
     fun stop() {
+        if (mp != null) EventLog.i(ctx, EventLog.Tag.PLAY, "PLAY_STOP", "index=$idx")
         tick?.cancel(); tick = null
         try { mp?.stop(); mp?.release() } catch (_: Throwable) { }
         mp = null

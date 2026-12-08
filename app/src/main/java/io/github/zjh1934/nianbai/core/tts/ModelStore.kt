@@ -1,6 +1,7 @@
 package io.github.zjh1934.nianbai.core.tts
 
 import android.content.Context
+import io.github.zjh1934.nianbai.core.diag.EventLog
 import android.net.Uri
 import java.io.File
 import java.security.MessageDigest
@@ -15,6 +16,7 @@ data class ModelStatus(
 )
 
 object ModelStore {
+    @Volatile private var lastMissing = ""
     const val CODEC = "qwen-tokenizer-12hz-Q8_0.gguf"
     val TALKERS = mapOf(
         "voice_design" to "qwen-talker-1.7b-voicedesign-Q8_0.gguf",
@@ -31,6 +33,12 @@ object ModelStore {
         val missing = mutableListOf<String>()
         if (!codec.isFile || !looksGguf(codec)) missing.add(CODEC)
         if (!talker.isFile || !looksGguf(talker)) missing.add(talker.name)
+        val key = missing.joinToString(",")
+        if (key != lastMissing) {
+            lastMissing = key
+            EventLog.i(ctx, EventLog.Tag.ENGINE, "MODEL_STATUS",
+                "ready=${missing.isEmpty()} missing=${missing.size} mode=$mode")
+        }
         return ModelStatus(missing.isEmpty(), missing, codec, talker, mode)
     }
 
@@ -43,6 +51,7 @@ object ModelStore {
     }
 
     fun import(ctx: Context, uri: Uri): File? {
+        EventLog.i(ctx, EventLog.Tag.ENGINE, "MODEL_IMPORT_START", "uriLen=${uri.toString().length}")
         return try {
             val name = uri.lastPathSegment?.substringAfterLast('/')?.substringBefore('?')
                 ?: return null
@@ -50,8 +59,14 @@ object ModelStore {
             ctx.contentResolver.openInputStream(uri)?.use { input ->
                 out.outputStream().use { input.copyTo(it) }
             } ?: return null
-            out.takeIf { looksGguf(it) } ?: run { out.delete(); null }
-        } catch (t: Throwable) { null }
+            val ok = out.takeIf { looksGguf(it) } ?: run { out.delete(); null }
+            if (ok != null) EventLog.i(ctx, EventLog.Tag.ENGINE, "MODEL_IMPORT_OK", "bytes=${ok.length()}")
+            else EventLog.e(ctx, EventLog.Tag.ENGINE, "MODEL_IMPORT_FAIL", "reason=not_gguf")
+            ok
+        } catch (t: Throwable) {
+            EventLog.e(ctx, EventLog.Tag.ENGINE, "MODEL_IMPORT_FAIL", "err=${t.javaClass.simpleName}")
+            null
+        }
     }
 
     fun sha256(f: File): String = try {

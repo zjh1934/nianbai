@@ -34,17 +34,25 @@ class LocalBackend(private val ctx: Context, private val mode: () -> String) : T
         if (!NativeTts.isLoaded()) {
             if (!NativeTts.load(st.talker!!, st.codec!!)) return@withContext false to NativeTts.lastError()
         }
+        val t0 = System.currentTimeMillis()
         val rc = NativeTts.synthesize(text, p, out)
+        val ms = System.currentTimeMillis() - t0
+        EventLog.d(ctx, EventLog.Tag.ENGINE, "ENGINE_SYNTH",
+            "rc=$rc ms=$ms chars=${text.length} bytes=${if (rc == 0) out.length() else 0L}")
         if (rc == 0) true to null else false to "qt_status=$rc · ${NativeTts.lastError()}"
     }
     override fun cancel() = NativeTts.cancel()
 }
 
-class RemoteBackend(private val ep: () -> Endpoint, override val name: String) : TtsBackend {
+class RemoteBackend(private val ctx: Context, private val ep: () -> Endpoint, override val name: String) : TtsBackend {
     override fun ready() = ep().url.isNotBlank()
     override fun unavailableReason() = "还没在「更多」里填服务地址"
     override suspend fun synth(text: String, p: SynthParams, out: File) = withContext(Dispatchers.IO) {
-        val r = RemoteClient.synthesize(ep(), text, p, out); r.ok to r.error
+        val t0 = System.currentTimeMillis()
+        val r = RemoteClient.synthesize(ep(), text, p, out)
+        EventLog.d(ctx, EventLog.Tag.NET, "REMOTE_SYNTH",
+            "ok=${r.ok} ms=${System.currentTimeMillis() - t0} chars=${text.length} bytes=${out.length()}")
+        r.ok to r.error
     }
     override fun cancel() {}
 }
@@ -62,8 +70,8 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
     private var job: Job? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val local = LocalBackend(ctx) { repo.state.value.voiceMode }
-    private val remote = RemoteBackend({ repo.state.value.remote }, "远端请求 · HTTP")
-    private val lan = RemoteBackend({ repo.state.value.lan }, "局域网请求 · HTTP")
+    private val remote = RemoteBackend(ctx, { repo.state.value.remote }, "远端请求 · HTTP")
+    private val lan = RemoteBackend(ctx, { repo.state.value.lan }, "局域网请求 · HTTP")
     private val audioDir = File(ctx.filesDir, "audio").apply { mkdirs() }
 
     private fun backendFor(s: String): TtsBackend = when (s) {
@@ -104,14 +112,21 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
         val parts = t.segs.mapNotNull { it.wav }.map(::File).filter { it.isFile }
         if (parts.size != t.segs.size) return
         val out = File(audioDir, "${t.id}_chapter.wav")
+        val t0 = System.currentTimeMillis()
+        EventLog.i(ctx, EventLog.Tag.AUDIO, "MERGE_START",
+            "segs=${parts.size} gapMs=${repo.state.value.gapMs} id=${EventLog.hash(t.id)}")
         if (WavMerger.merge(parts, out, repo.state.value.gapMs)) {
             repo.setMergedWav(t.id, out.absolutePath)
-            EventLog.log(ctx, "MERGE_DONE", "segs=${parts.size} bytes=${out.length()}")
-        } else EventLog.log(ctx, "MERGE_FAIL", "小块全留着")
+            EventLog.i(ctx, EventLog.Tag.AUDIO, "MERGE_DONE",
+                "segs=${parts.size} bytes=${out.length()} ms=${System.currentTimeMillis() - t0}")
+        } else EventLog.e(ctx, EventLog.Tag.AUDIO, "MERGE_FAIL",
+            "segs=${parts.size} ms=${System.currentTimeMillis() - t0} 小块全留着")
     }
 
     fun start() {
         if (job?.isActive == true) return
+        EventLog.i(ctx, EventLog.Tag.ENGINE, "RUNNER_START", "backend=auto autoResume=${repo.state.value.autoResume}")
+        EventLog.state("runner", "starting")
         if (repo.state.value.autoResume) repo.recoverInterrupted()
         job = scope.launch {
             while (isActive) {
@@ -120,26 +135,41 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
                     t.segs.any { it.state == TaskState.QUEUED } && repo.chapterAllowed(t.chapter)
                 }
                 if (task == null || s.stopped) { delay(400); continue }
+                val backend = backendFor(task.scope)
+                EventLog.state("runner", "running")
+                EventLog.state("scope", task.scope)
+                EventLog.state("task", EventLog.hash(task.id))
+                EventLog.state("backend", backend.name)
                 val seg = task.segs.first { it.state == TaskState.QUEUED }
                 // 只拦本地电子书制作；远端/网关/单段合成不受影响
                 if (task.scope == "电子书" && task.origin != "gateway" && lowBatteryBlocked()) {
                     repo.failSeg(task.id, seg.index, "电量低于 20%，电子书制作先等等")
-                    EventLog.log(ctx, "BATTERY_GATE", "scope=${task.scope}")
+                    EventLog.w(ctx, EventLog.Tag.ENGINE, "BATTERY_GATE", "scope=${task.scope} pct<20")
                     delay(3000); continue
                 }
-                val backend = backendFor(task.scope)
                 if (!backend.ready()) {
+                    EventLog.e(ctx, EventLog.Tag.ENGINE, "BACKEND_UNAVAILABLE",
+                        "backend=${backend.name} reason=${backend.unavailableReason()}")
                     repo.failSeg(task.id, seg.index, backend.unavailableReason())
                     delay(1200); continue
                 }
+                EventLog.state("seg", "${task.id.hashCode().toString(16).take(6)}:${seg.index}")
                 repo.markDoing(task.id, seg.index)
+                val segT0 = System.currentTimeMillis()
+                EventLog.i(ctx, EventLog.Tag.ENGINE, "SEG_START",
+                    "seg=${seg.index} chars=${seg.text.length} backend=${backend.name} mode=${s.voiceMode}")
                 val text = if (s.siteNoise) SiteNoise.clean(seg.text) else seg.text
                 val out = File(audioDir, "${task.id}_${seg.index}.wav")
                 val (ok, err) = backend.synth(text, paramsFor(s, text), out)
+                val segMs = System.currentTimeMillis() - segT0
                 if (ok) {
+                    EventLog.i(ctx, EventLog.Tag.ENGINE, "SEG_OK",
+                        "seg=${seg.index} ms=$segMs bytes=${out.length()} backend=${backend.name}")
                     repo.finishSeg(task.id, seg.index, out.absolutePath)
                     mergeIfComplete(repo.state.value.tasks.firstOrNull { it.id == task.id } ?: task)
                 } else {
+                    EventLog.e(ctx, EventLog.Tag.ENGINE, "SEG_ERROR",
+                        "seg=${seg.index} ms=$segMs reason=${EventLog.safe(err)} backend=${backend.name}")
                     repo.failSeg(task.id, seg.index, err ?: "未知错误")
                     if (repo.autoRetry(task.id, seg.index, s.gateRetries)) {
                         EventLog.log(ctx, "SEG_RETRY", "seg=${seg.index}")
@@ -148,6 +178,14 @@ class SynthRunner(private val ctx: Context, private val repo: NbRepository) {
             }
         }
     }
-    fun cancelCurrent() { local.cancel(); remote.cancel(); lan.cancel() }
-    fun stop() { job?.cancel(); job = null }
+    fun cancelCurrent() {
+        EventLog.i(ctx, EventLog.Tag.ENGINE, "CANCEL_CURRENT", "")
+        EventLog.state("runner", "cancelling")
+        local.cancel(); remote.cancel(); lan.cancel()
+    }
+    fun stop() {
+        EventLog.i(ctx, EventLog.Tag.ENGINE, "RUNNER_STOP", "")
+        EventLog.state("runner", "stopped")
+        job?.cancel(); job = null
+    }
 }

@@ -40,13 +40,13 @@ class GatewayServer(
         job = scope.launch {
             try {
                 socket = ServerSocket(port)
-                EventLog.log(ctx, "GATEWAY_START", "port=$port")
+                EventLog.i(ctx, EventLog.Tag.NET, "GATEWAY_START", "port=$port bind=127.0.0.1")
                 while (isActive && socket != null) {
                     val c = try { socket!!.accept() } catch (_: Throwable) { break }
                     launch { handle(c) }
                 }
             } catch (t: Throwable) {
-                EventLog.log(ctx, "GATEWAY_FAIL", t.javaClass.simpleName)
+                EventLog.e(ctx, EventLog.Tag.NET, "GATEWAY_FAIL", "err=${t.javaClass.simpleName}")
                 running = false
             }
         }
@@ -68,14 +68,21 @@ class GatewayServer(
                 reply(out, 200, JSONObject().put("ok", true).put("engine", "nianbai").toString())
             } else if (req.startsWith("POST /speak")) {
                 val text = try { JSONObject(body).optString("text", "") } catch (_: Throwable) { "" }
-                if (text.isBlank()) reply(out, 400, """{"ok":false,"error":"text is empty"}""")
-                else {
+                val t0 = System.currentTimeMillis()
+                if (text.isBlank()) {
+                    EventLog.w(ctx, EventLog.Tag.NET, "GATEWAY_REJECT", "reason=empty")
+                    reply(out, 400, """{"ok":false,"error":"text is empty"}""")
+                } else {
                     RequestArchive.add(ctx, RequestArchive.GATEWAY, text)
                     repo.addTask(text, "局域网请求", origin = "gateway")
-                    EventLog.log(ctx, "GATEWAY_SPEAK", "chars=${text.length}")
+                    EventLog.i(ctx, EventLog.Tag.NET, "GATEWAY_SPEAK",
+                        "chars=${text.length} ms=${System.currentTimeMillis() - t0}")
                     reply(out, 200, JSONObject().put("ok", true).put("chars", text.length).toString())
                 }
-            } else reply(out, 404, """{"ok":false,"error":"not found"}""")
+            } else {
+                EventLog.w(ctx, EventLog.Tag.NET, "GATEWAY_REJECT", "reason=unknown_path")
+                reply(out, 404, """{"ok":false,"error":"not found"}""")
+            }
             out.flush()
         } catch (_: Throwable) { } finally { try { c.close() } catch (_: Throwable) { } }
     }
@@ -91,6 +98,6 @@ class GatewayServer(
         running = false
         try { socket?.close() } catch (_: Throwable) { }
         socket = null; job?.cancel(); job = null
-        EventLog.log(ctx, "GATEWAY_STOP", "")
+        EventLog.i(ctx, EventLog.Tag.NET, "GATEWAY_STOP", "port=$port")
     }
 }

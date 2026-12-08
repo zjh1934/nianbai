@@ -1,6 +1,7 @@
 package io.github.zjh1934.nianbai.core.request
 
 import android.content.Context
+import io.github.zjh1934.nianbai.core.diag.EventLog
 import java.net.HttpURLConnection
 import java.net.URL
 
@@ -33,7 +34,10 @@ object UpdateChecker {
     }
     fun cached(c: Context): String = sp(c).getString("version", "") ?: ""
     fun check(c: Context, current: String, force: Boolean = false): Info? {
+        val t0 = System.currentTimeMillis()
+        EventLog.i(c, EventLog.Tag.NET, "UPDATE_CHECK", "force=$force current=$current")
         if (!force && System.currentTimeMillis() - sp(c).getLong("at", 0L) < THROTTLE) {
+            EventLog.d(c, EventLog.Tag.NET, "UPDATE_THROTTLED", "cache=${cached(c)} policy=24h")
             val v = cached(c)
             if (v.isNotEmpty() && compare(current, v) < 0) return Info(v, sp(c).getString("url", "") ?: "", true)
             return null
@@ -44,14 +48,27 @@ object UpdateChecker {
                 requestMethod = "GET"; connectTimeout = 8000; readTimeout = 10000
                 setRequestProperty("User-Agent", "nianbai-update-check")
             }
-            if (conn.responseCode !in 200..299) return null
+            val code = conn.responseCode
+            EventLog.d(c, EventLog.Tag.NET, "UPDATE_HTTP", "http=$code ms=${System.currentTimeMillis() - t0}")
+            if (code !in 200..299) {
+                EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "http=$code")
+                return null
+            }
             val body = conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
-            val raw = TITLE.find(body)?.groupValues?.get(1) ?: return null
-            val v = VER.find(raw)?.value ?: return null
+            val raw = TITLE.find(body)?.groupValues?.get(1) ?: run {
+                EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=no_title"); return null }
+            val v = VER.find(raw)?.value ?: run {
+                EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "reason=bad_version"); return null }
             val url = ENC.find(body)?.groupValues?.get(1) ?: ""
             sp(c).edit().putString("version", v).putString("url", url)
                 .putLong("at", System.currentTimeMillis()).apply()
-            if (compare(current, v) < 0) Info(v, url, false) else null
-        } catch (_: Throwable) { null } finally { conn?.disconnect() }
+            val cmp = compare(current, v)
+            EventLog.i(c, EventLog.Tag.NET, "UPDATE_RESULT",
+                "latest=$v cmp=$cmp ms=${System.currentTimeMillis() - t0}")
+            if (cmp < 0) Info(v, url, false) else null
+        } catch (t: Throwable) {
+            EventLog.e(c, EventLog.Tag.NET, "UPDATE_FAIL", "err=${t.javaClass.simpleName}")
+            null
+        } finally { conn?.disconnect() }
     }
 }

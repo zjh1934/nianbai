@@ -46,20 +46,24 @@ object LogUpload {
     /** 返回 (是否成功, 仓内路径或错误原因)。零凭据落日志。 */
     fun upload(ctx: Context, repoPath: String, token: String, version: String,
                image: ByteArray? = null, caption: String = ""): Pair<Boolean, String> {
-        if (repoPath.isBlank()) return false to "还没填仓库 owner/repo"
+        if (repoPath.isBlank()) {
+            EventLog.w(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_FAIL", "reason=no_repo")
+            return false to "还没填仓库 owner/repo"
+        }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val path = "diagnostics/nianbai-$stamp.md"
         val body = buildString {
             append("# 念白 v").append(version).append(" 诊断日志\n\n")
             append("> 只保留最近 24 小时；不含朗读正文、书名、音色描述、Token。\n\n")
-            append("```\n").append(EventLog.summary(ctx, version)).append("\n```\n\n")
-            append("## 原文事件\n\n```\n").append(EventLog.filtered(ctx, 0)).append("\n```\n")
+            append(EventLog.exportBundle(ctx, version)).append("\n")
             if (image != null) {
                 append("\n## 截图\n\n").append(caption.replace("\n", " ").take(120)).append("\n\n")
                 append("![截图](data:image/jpeg;base64,")
                     .append(Base64.getEncoder().encodeToString(image)).append(")\n")
             }
         }
+        EventLog.i(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_START",
+            "bytes=${body.toByteArray(Charsets.UTF_8).size} image=${image != null} imageBytes=${image?.size ?: 0}")
         val payload = JSONObject()
             .put("message", "nianbai: diagnostic $stamp")
             .put("content", Base64.getEncoder().encodeToString(body.toByteArray(Charsets.UTF_8)))
@@ -77,9 +81,15 @@ object LogUpload {
             }
             conn.outputStream.use { it.write(payload.toByteArray(Charsets.UTF_8)) }
             val code = conn.responseCode
-            if (code in 200..299) true to "$repoPath/$path"
-            else false to "仓库返回 HTTP $code（Token 可能失效）"
+            if (code in 200..299) {
+                EventLog.i(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_OK", "http=$code bytes=${body.length}")
+                true to "$repoPath/$path"
+            } else {
+                EventLog.e(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_FAIL", "http=$code")
+                false to "仓库返回 HTTP $code（Token 可能失效）"
+            }
         } catch (t: Throwable) {
+            EventLog.e(ctx, EventLog.Tag.LOG, "LOG_UPLOAD_FAIL", "err=${t.javaClass.simpleName}")
             false to (t.message ?: t.javaClass.simpleName)
         } finally { conn?.disconnect() }
     }

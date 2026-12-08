@@ -12,6 +12,7 @@ import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import io.github.zjh1934.nianbai.R
 import io.github.zjh1934.nianbai.MainActivity
+import io.github.zjh1934.nianbai.core.diag.EventLog
 import io.github.zjh1934.nianbai.core.derive.AppGraph
 import io.github.zjh1934.nianbai.core.derive.NbState
 import io.github.zjh1934.nianbai.core.derive.TaskState
@@ -48,6 +49,8 @@ class ProduceService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        EventLog.i(this, EventLog.Tag.SVC, "SERVICE_CREATE", "")
+        EventLog.installCrashHandler(this)
         if (Build.VERSION.SDK_INT >= 26) {
             val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             nm.createNotificationChannel(NotificationChannel(
@@ -61,9 +64,18 @@ class ProduceService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val repo = AppGraph.repo(this)
+        val reason = intent?.action ?: "start"
+        EventLog.i(this, EventLog.Tag.SVC, "SERVICE_START", "reason=$reason startId=$startId")
+        EventLog.state("service", "foreground")
         when (intent?.action) {
-            ACTION_STOP -> { repo.setStopped(true); AppGraph.runner(this).cancelCurrent() }
-            ACTION_RESUME -> repo.setStopped(false)
+            ACTION_STOP -> {
+                EventLog.i(this, EventLog.Tag.SVC, "NOTIF_ACTION", "action=stop")
+                repo.setStopped(true); AppGraph.runner(this).cancelCurrent()
+            }
+            ACTION_RESUME -> {
+                EventLog.i(this, EventLog.Tag.SVC, "NOTIF_ACTION", "action=resume")
+                repo.setStopped(false)
+            }
         }
         startAsForeground()
         AppGraph.runner(this).start()
@@ -76,9 +88,13 @@ class ProduceService : Service() {
                 val now = System.currentTimeMillis()
                 if (repo.state.value.relayRepo.isNotBlank() && now - lastRelayAt >= RELAY_EVERY_MS) {
                     lastRelayAt = now
+                    EventLog.d(this@ProduceService, EventLog.Tag.SVC, "RELAY_TICK", "everyMs=$RELAY_EVERY_MS")
                     withContext(Dispatchers.IO) {
-                        runCatching { RelayClient.pull(this@ProduceService,
+                        val t0 = System.currentTimeMillis()
+                        val res = runCatching { RelayClient.pull(this@ProduceService,
                             repo.state.value.relayRepo, repo.state.value.relayToken, repo) }
+                        EventLog.i(this@ProduceService, EventLog.Tag.SVC, "RELAY_TICK_DONE",
+                            "ok=${res.isSuccess} pulled=${res.getOrNull()?.first ?: 0} ms=${System.currentTimeMillis() - t0}")
                     }
                 }
                 delay(1000)
@@ -90,6 +106,7 @@ class ProduceService : Service() {
         val key = "${s.gatewayEnabled}:${s.gatewayPort}"
         if (key == lastGatewayKey) return
         lastGatewayKey = key
+        EventLog.i(this, EventLog.Tag.SVC, "GATEWAY_SYNC", "enabled=${s.gatewayEnabled} port=${s.gatewayPort}")
         val g = AppGraph.gateway(this, s.gatewayPort)
         if (s.gatewayEnabled) g.start() else g.stop()
     }
@@ -155,6 +172,8 @@ class ProduceService : Service() {
         nm.notify(NOTIF_ID, buildNotification())
     }
     override fun onDestroy() {
+        EventLog.i(this, EventLog.Tag.SVC, "SERVICE_DESTROY", "")
+        EventLog.state("service", "destroyed")
         loop?.cancel(); loop = null
         scope.cancel()
         super.onDestroy()

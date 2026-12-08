@@ -4,6 +4,7 @@ import android.content.Context
 import io.github.zjh1934.nianbai.core.tts.SiteNoise
 import io.github.zjh1934.nianbai.core.book.TextSplitter
 import io.github.zjh1934.nianbai.core.tts.SynthParams
+import io.github.zjh1934.nianbai.core.diag.EventLog
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
@@ -21,6 +22,8 @@ class NbRepository(private val ctx: Context) {
         _state.value = f(_state.value)
         persist(_state.value)
     }
+    /** 设置变更统一埋点：只记字段名，不记值（音色描述/地址/Token 一个字不落）。 */
+    fun noteSetting(name: String) = EventLog.i(ctx, EventLog.Tag.SET, "SETTING_CHANGED", "field=$name")
 
     /**
      * v0.3.0 · 长文本中断后「再粘贴一次只补缺失块，不整段重做」：
@@ -38,7 +41,11 @@ class NbRepository(private val ctx: Context) {
         }
         if (existing != null) {
             val failed = existing.segs.count { it.state == TaskState.FAILED }
-            if (failed == 0) return "这段已经在任务里了"
+            if (failed == 0) {
+                EventLog.i(ctx, EventLog.Tag.TASK, "TASK_DEDUP", "chars=${clean.length} id=${EventLog.hash(existing.id)}")
+                return "这段已经在任务里了"
+            }
+            EventLog.i(ctx, EventLog.Tag.TASK, "TASK_PATCH_ONLY", "failed=$failed id=${EventLog.hash(existing.id)}")
             update { s -> s.copy(tasks = s.tasks.map { t -> if (t.id != existing.id) t else
                 t.copy(mergedWav = null, segs = t.segs.map { g -> if (g.state == TaskState.FAILED)
                     g.copy(state = TaskState.QUEUED, error = null, wav = null, attempts = 0) else g }) }) }
@@ -53,6 +60,8 @@ class NbRepository(private val ctx: Context) {
             bookTitle = bookTitle, chapter = chapter, origin = origin,
         )
         update { it.copy(tasks = it.tasks + t) }
+        EventLog.i(ctx, EventLog.Tag.TASK, "TASK_ADD",
+            "scope=$scope segs=${segs.size} chars=${clean.length} id=${EventLog.hash(t.id)}")
         return "已按句读切成 ${segs.size} 块，队列开始合成"
     }
 
@@ -60,6 +69,7 @@ class NbRepository(private val ctx: Context) {
     fun recoverInterrupted() {
         val n = _state.value.tasks.sumOf { t -> t.segs.count { it.state == TaskState.SYNTHESIZING } }
         if (n == 0) return
+        EventLog.w(ctx, EventLog.Tag.TASK, "TASK_RECOVER", "interrupted=$n resume=coldstart")
         update { s -> s.copy(tasks = s.tasks.map { t -> t.copy(mergedWav = null,
             segs = t.segs.map { g -> if (g.state == TaskState.SYNTHESIZING)
                 g.copy(state = TaskState.QUEUED, wav = null, error = null) else g }) }) }
@@ -69,14 +79,17 @@ class NbRepository(private val ctx: Context) {
         s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
             t.copy(segs = t.segs.map { g -> if (g.index == seg) g.copy(state = TaskState.SYNTHESIZING) else g }) })
     }
-    fun finishSeg(taskId: String, seg: Int, wav: String) = update { s ->
-        s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
-            t.copy(segs = t.segs.map { g -> if (g.index == seg) g.copy(state = TaskState.DONE, wav = wav, error = null) else g }) })
+    fun finishSeg(taskId: String, seg: Int, wav: String) {
+        update { s -> s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
+            t.copy(segs = t.segs.map { g -> if (g.index == seg) g.copy(state = TaskState.DONE, wav = wav, error = null) else g }) }) }
+        val bytes = try { java.io.File(wav).length() } catch (_: Throwable) { 0L }
+        EventLog.d(ctx, EventLog.Tag.TASK, "SEG_DONE", "seg=$seg bytes=$bytes id=${EventLog.hash(taskId)}")
     }
-    fun failSeg(taskId: String, seg: Int, err: String) = update { s ->
-        s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
+    fun failSeg(taskId: String, seg: Int, err: String) {
+        update { s -> s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
             t.copy(segs = t.segs.map { g -> if (g.index == seg)
-                g.copy(state = TaskState.FAILED, error = err, attempts = g.attempts + 1) else g }) })
+                g.copy(state = TaskState.FAILED, error = err, attempts = g.attempts + 1) else g }) }) }
+        EventLog.e(ctx, EventLog.Tag.TASK, "SEG_FAIL", "seg=$seg reason=${EventLog.safe(err)} id=${EventLog.hash(taskId)}")
     }
     /** 失败自动重做：attempts 还没到 gateRetries 就退回 QUEUED，由 runner 再吃一次。 */
     fun autoRetry(taskId: String, seg: Int, limit: Int): Boolean {
@@ -86,56 +99,81 @@ class NbRepository(private val ctx: Context) {
         update { s -> s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
             t.copy(segs = t.segs.map { x -> if (x.index == seg)
                 x.copy(state = TaskState.QUEUED, error = null, wav = null) else x }) }) }
+        EventLog.w(ctx, EventLog.Tag.TASK, "SEG_RETRY", "seg=$seg attempt=${g.attempts}/$limit id=${EventLog.hash(taskId)}")
         return true
     }
-    fun retryFailed(taskId: String) = update { s ->
+    fun retryFailed(taskId: String) {
+        val n = _state.value.tasks.firstOrNull { it.id == taskId }?.segs?.count { it.state == TaskState.FAILED } ?: 0
+        EventLog.i(ctx, EventLog.Tag.TASK, "TASK_RETRY", "failed=$n id=${EventLog.hash(taskId)}")
+        update { s ->
         s.copy(tasks = s.tasks.map { t -> if (t.id != taskId) t else
             t.copy(mergedWav = null, segs = t.segs.map { g -> if (g.state == TaskState.FAILED)
                 g.copy(state = TaskState.QUEUED, error = null, wav = null, attempts = 0) else g }) })
+        }
     }
-    fun setMergedWav(taskId: String, path: String) = update { s ->
+    fun setMergedWav(taskId: String, path: String) {
+        EventLog.i(ctx, EventLog.Tag.AUDIO, "CHAPTER_MERGED",
+            "bytes=${try { java.io.File(path).length() } catch (_: Throwable) { 0L }} id=${EventLog.hash(taskId)}")
+        update { s ->
         s.copy(tasks = s.tasks.map { t -> if (t.id == taskId) t.copy(mergedWav = path) else t })
+        }
     }
-    fun removeTask(id: String) = update { it.copy(tasks = it.tasks.filter { t -> t.id != id }) }
-    fun setParams(p: SynthParams) = update { it.copy(params = p) }
-    fun setStopped(b: Boolean) = update { it.copy(stopped = b) }
-    fun setScope(s: String) = update { it.copy(scope = s) }
-    fun setRemote(e: Endpoint) = update { it.copy(remote = e) }
-    fun setLan(e: Endpoint) = update { it.copy(lan = e) }
+    fun removeTask(id: String) {
+        EventLog.i(ctx, EventLog.Tag.TASK, "TASK_REMOVE", "id=${EventLog.hash(id)}")
+        update { it.copy(tasks = it.tasks.filter { t -> t.id != id }) }
+    }
+    fun setParams(p: SynthParams) { noteSetting("params"); update { it.copy(params = p) } }
+    fun setStopped(b: Boolean) = update {
+        EventLog.i(ctx, EventLog.Tag.TASK, "STOP_TOGGLE", "stopped=$b")
+        it.copy(stopped = b)
+    }
+    fun setScope(s: String) = update {
+        EventLog.i(ctx, EventLog.Tag.UI, "SCOPE_SWITCH", "scope=$s")
+        it.copy(scope = s)
+    }
+    fun setRemote(e: Endpoint) { noteSetting("remote"); update { it.copy(remote = e) } }
+    fun setLan(e: Endpoint) { noteSetting("lan"); update { it.copy(lan = e) } }
     fun addBook(b: BookEntry) = update {
+        EventLog.i(ctx, EventLog.Tag.BOOK, "BOOK_ADD", "chapters=${b.chapterCount} titleLen=${b.title.length}")
         it.copy(books = it.books + b, activeBook = b.title, onlyChapters = "")
     }
-    fun setActiveBook(title: String) = update { it.copy(activeBook = title) }
+    fun setActiveBook(title: String) = update {
+        EventLog.i(ctx, EventLog.Tag.BOOK, "BOOK_SWITCH", "title=${EventLog.hash(title)}")
+        it.copy(activeBook = title)
+    }
     fun removeBook(id: String) {
         val b = _state.value.books.firstOrNull { it.id == id } ?: return
         update { s -> s.copy(books = s.books.filter { it.id != id },
             tasks = s.tasks.filterNot { it.bookTitle == b.title },
             activeBook = if (s.activeBook == b.title) "" else s.activeBook) }
     }
-    fun setVoiceMode(v: String) = update { it.copy(voiceMode = v) }
-    fun setSpeaker(v: String) = update { it.copy(speaker = v) }
-    fun setPreset(v: String) = update { it.copy(presetId = v) }
-    fun setVoiceRef(v: String) = update { it.copy(voiceRef = v) }
-    fun setNonVerbal(v: Boolean) = update { it.copy(nonVerbal = v) }
-    fun setSiteNoise(v: Boolean) = update { it.copy(siteNoise = v) }
-    fun setGapMs(v: Int) = update { it.copy(gapMs = v) }
-    fun setGateRetries(v: Int) = update { it.copy(gateRetries = v) }
-    fun setExtraInstruct(v: String) = update { it.copy(extraInstruct = v) }
-    fun setPlayMode(v: Int) = update { it.copy(playMode = v) }
-    fun setSpeed(v: Float) = update { it.copy(speed = v) }
-    fun setLowBatteryGuard(v: Boolean) = update { it.copy(lowBatteryGuard = v) }
-    fun setAutoResume(v: Boolean) = update { it.copy(autoResume = v) }
-    fun setTheme(v: Int) = update { it.copy(theme = v) }
-    fun setFontScale(v: Float) = update { it.copy(fontScale = v) }
-    fun setGatewayEnabled(v: Boolean) = update { it.copy(gatewayEnabled = v) }
-    fun setGatewayPort(v: Int) = update { it.copy(gatewayPort = v) }
-    fun setRelay(repo: String, token: String) = update { it.copy(relayRepo = repo, relayToken = token) }
-    fun setUpdate(version: String, at: Long) = update { it.copy(updateVersion = version, updateAt = at) }
-    fun setVoiceDims(v: String) = update { it.copy(voiceDims = v) }
-    fun setUserPresetsVoice(v: String) = update { it.copy(userPresetsVoice = v) }
-    fun setUserPresetsStyle(v: String) = update { it.copy(userPresetsStyle = v) }
-    fun setOnlyChapters(v: String) = update { it.copy(onlyChapters = v) }
-    fun setLastNotifAsk(v: Long) = update { it.copy(lastNotifAsk = v) }
+    fun setVoiceMode(v: String) { noteSetting("voiceMode"); update { it.copy(voiceMode = v) } }
+    fun setSpeaker(v: String) { noteSetting("speaker"); update { it.copy(speaker = v) } }
+    fun setPreset(v: String) { noteSetting("presetId"); update { it.copy(presetId = v) } }
+    fun setVoiceRef(v: String) { noteSetting("voiceRef"); update { it.copy(voiceRef = v) } }
+    fun setNonVerbal(v: Boolean) { noteSetting("nonVerbal"); update { it.copy(nonVerbal = v) } }
+    fun setSiteNoise(v: Boolean) { noteSetting("siteNoise"); update { it.copy(siteNoise = v) } }
+    fun setGapMs(v: Int) { noteSetting("gapMs"); update { it.copy(gapMs = v) } }
+    fun setGateRetries(v: Int) { noteSetting("gateRetries"); update { it.copy(gateRetries = v) } }
+    fun setExtraInstruct(v: String) { noteSetting("extraInstruct"); update { it.copy(extraInstruct = v) } }
+    fun setPlayMode(v: Int) { noteSetting("playMode"); update { it.copy(playMode = v) } }
+    fun setSpeed(v: Float) { noteSetting("speed"); update { it.copy(speed = v) } }
+    fun setLowBatteryGuard(v: Boolean) { noteSetting("lowBatteryGuard"); update { it.copy(lowBatteryGuard = v) } }
+    fun setAutoResume(v: Boolean) { noteSetting("autoResume"); update { it.copy(autoResume = v) } }
+    fun setTheme(v: Int) { noteSetting("theme"); update { it.copy(theme = v) } }
+    fun setFontScale(v: Float) { noteSetting("fontScale"); update { it.copy(fontScale = v) } }
+    fun setGatewayEnabled(v: Boolean) { noteSetting("gatewayEnabled"); update { it.copy(gatewayEnabled = v) } }
+    fun setGatewayPort(v: Int) { noteSetting("gatewayPort"); update { it.copy(gatewayPort = v) } }
+    fun setRelay(repo: String, token: String) { noteSetting("relayRepo"); update { it.copy(relayRepo = repo, relayToken = token) } }
+    fun setUpdate(version: String, at: Long) { noteSetting("updateVersion"); update { it.copy(updateVersion = version, updateAt = at) } }
+    fun setVoiceDims(v: String) { noteSetting("voiceDims"); update { it.copy(voiceDims = v) } }
+    fun setUserPresetsVoice(v: String) { noteSetting("userPresetsVoice"); update { it.copy(userPresetsVoice = v) } }
+    fun setUserPresetsStyle(v: String) { noteSetting("userPresetsStyle"); update { it.copy(userPresetsStyle = v) } }
+    fun setOnlyChapters(v: String) = update {
+        EventLog.i(ctx, EventLog.Tag.BOOK, "CHAPTER_PICK", "count=${if (v.isBlank()) 0 else v.split(',').size}")
+        it.copy(onlyChapters = v)
+    }
+    fun setLastNotifAsk(v: Long) { noteSetting("lastNotifAsk"); update { it.copy(lastNotifAsk = v) } }
     /** 按章名集合过滤队列：空集合 = 全部放行。只影响「接下来做谁」，不删任何数据。 */
     fun chapterAllowed(chapter: String?): Boolean {
         val only = _state.value.onlyChapters

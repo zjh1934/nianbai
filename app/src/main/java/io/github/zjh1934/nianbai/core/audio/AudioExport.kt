@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.io.File
+import io.github.zjh1934.nianbai.core.diag.EventLog
 
 /**
  * v0.3.0 · 成品导出（对照老听本 core/AudioExport.kt 的 SAF 语义重写）。
@@ -26,7 +27,12 @@ object AudioExport {
     }
     /** 每个成品按「书名/文件名」归到自己的子目录；返回成功数。 */
     fun export(c: Context, items: List<Pair<String, File>>): Pair<Int, String> {
-        val tree = tree(c) ?: return 0 to "还没选导出目录"
+        val tree = tree(c) ?: run {
+            EventLog.w(c, EventLog.Tag.AUDIO, "EXPORT_FAIL", "reason=no_tree")
+            return 0 to "还没选导出目录"
+        }
+        val t0 = System.currentTimeMillis()
+        EventLog.i(c, EventLog.Tag.AUDIO, "EXPORT_START", "items=${items.size}")
         var ok = 0
         var lastErr = ""
         try {
@@ -51,7 +57,12 @@ object AudioExport {
                 } ?: throw IllegalStateException("打不开输出流 $name")
                 ok++
             }
-        } catch (t: Throwable) { lastErr = t.message ?: t.javaClass.simpleName }
+        } catch (t: Throwable) {
+            lastErr = t.message ?: t.javaClass.simpleName
+            EventLog.e(c, EventLog.Tag.AUDIO, "EXPORT_FAIL", "ok=$ok err=${EventLog.safe(lastErr)}")
+        }
+        EventLog.i(c, EventLog.Tag.AUDIO, "EXPORT_DONE",
+            "ok=$ok failed=${items.size - ok} ms=${System.currentTimeMillis() - t0}")
         return ok to lastErr
     }
 }

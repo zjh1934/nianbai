@@ -32,12 +32,12 @@ if 'signingConfigs' not in g or 'create("nianbai")' not in g:
     errs.append('Gradle 未挂固定 signingConfig')
 if 'NIANBAI_KEYSTORE' not in g:
     errs.append('Gradle 未读固定 keystore 环境变量')
-if 'versionCode = 21' not in g:
-    errs.append('versionCode 未递增到 21')
+if 'versionCode = 22' not in g:
+    errs.append('versionCode 未递增到 22')
 if 'io.github.zjh1934.nianbai' not in g:
     errs.append('固定包名被改')
-if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.4.0':
-    errs.append('版本号不是 0.4.0')
+if (root / 'version.txt').read_text(encoding='utf-8').strip() != '0.5.0':
+    errs.append('版本号不是 0.5.0')
 
 main = (root / 'app/src/main/java/io/github/zjh1934/nianbai/MainActivity.kt').read_text(encoding='utf-8')
 for anchor in ['HomePage', 'MixerPage', 'PlayerPage', 'MorePage', 'BottomChrome',
@@ -531,7 +531,45 @@ for a in ['VoiceDimensions.render', 'DescPresetStore.decode', 'chapterAllowed(',
           'if (task == null || s.stopped)', 'if (repo.state.value.autoResume)']:
     if a not in sr: errs.append('合成链路没接 v0.4.0 ' + a)
 
+# ── v0.5.0：日志从摆设补成全链路可排查（本轮新增判据） ──
+ev = (core / 'diag/EventLog.kt').read_text(encoding='utf-8')
+for a in ['enum class Level', 'enum class Tag', 'data class Entry', 'data class Filter',
+          'data class Counts', 'fun installCrashHandler(', 'fun state(', 'RUNTIME_STATE',
+          'fun setSnap(', 'fun query(', 'fun render(', 'fun counts(', 'fun clear(',
+          'fun summary(', 'fun exportBundle(', 'fun hash(', '(?<!\\d)1[3-9]\\d{9}(?!\\d)',
+          'LOG_RETENTION', 'private val lock = Any()']:
+    if a not in ev: errs.append('日志内核缺 ' + a)
+# 脱敏回归：13 位毫秒时间戳不能被 11 位手机号规则误报（老听本 R447 真踩过）
+import re as _re, time as _time
+_phone = _re.compile(r'(?<!\d)1[3-9]\d{9}(?!\d)')
+_ts = str(int(_time.time() * 1000))
+if '<phone>' in _phone.sub('<phone>', _ts) or len(_ts) != 13:
+    errs.append('脱敏规则又把 13 位时间戳误报成手机号了')
+allkt = '\n'.join((core / f).read_text(encoding='utf-8')
+    for f in sorted(str(x.relative_to(core)) for x in core.rglob('*.kt'))) + '\n' + main
+for a in ['SEG_START', 'SEG_OK', 'SEG_ERROR', 'SEG_DONE', 'SEG_FAIL', 'SEG_RETRY',
+          'ENGINE_SYNTH', 'MODEL_STATUS', 'MERGE_START', 'MERGE_DONE', 'MERGE_FAIL',
+          'BACKEND_UNAVAILABLE', 'BATTERY_GATE', 'RUNNER_START', 'RUNNER_STOP',
+          'PLAY_START', 'PLAY_PAUSE', 'PLAY_RESUME', 'PLAY_STOP', 'PLAY_NEXT', 'TRACK_ENDED',
+          'SERVICE_CREATE', 'SERVICE_START', 'SERVICE_DESTROY', 'NOTIF_ACTION', 'RELAY_TICK',
+          'GATEWAY_START', 'GATEWAY_SPEAK', 'GATEWAY_REJECT', 'RELAY_PULL_START',
+          'RELAY_LIST', 'RELAY_CONSUME', 'RELAY_DELETE', 'UPDATE_CHECK', 'UPDATE_HTTP',
+          'UPDATE_RESULT', 'EXPORT_START', 'EXPORT_DONE', 'LOG_UPLOAD_START',
+          'LOG_UPLOAD_OK', 'LOG_UPLOAD_FAIL', 'TASK_ADD', 'TASK_RECOVER', 'TASK_RETRY',
+          'CHAPTER_MERGED', 'CHAPTER_PICK', 'SETTING_CHANGED', 'SCOPE_SWITCH',
+          'TAB_SWITCH', 'OVERLAY_OPEN', 'RESUME_ASK', 'APP_RESUME', 'APP_PAUSE', 'CRASH']:
+    if a not in allkt: errs.append('全链路埋点缺 ' + a)
+hits = len(_re.findall(r'EventLog\.(log|i|w|e|d)\(', allkt))
+if hits < 60: errs.append(f'埋点只有 {hits} 处，仍是什么都监测不到')
+for a in ['fun LogCenterPage(', 'EventLog.query(ctx, EventLog.Filter(',
+          'EventLog.counts(ctx)', 'EventLog.exportBundle(ctx, VER)',
+          'EventLog.summary(ctx, version)', 'EventLog.clear(ctx)', 'version = VER']:
+    if a not in main and a not in pages: errs.append('日志中心没接 ' + a)
+if 'version = VER' not in main: errs.append('MorePage 版本号还写死')
+if 'EventLog.filtered(ctx, 0)' in (core / 'diag/LogUpload.kt').read_text(encoding='utf-8'):
+    errs.append('上传还在用旧的纯文本筛选，没带完整导出')
+
 if errs:
     print('FAIL · ' + ' / '.join(errs))
     sys.exit(1)
-print('OK · 四模型 / 固定包名 / 0.4.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')
+print('OK · 四模型 / 固定包名 / 0.5.0 / 四 Tab / 球扇形 / 380ms / 70dp 预留 / 系统栏适配 / 固定签名 / 覆盖层同构 / 订阅源 / 极简文案 / 图标与高度 / 来源清单 / 新 IA / 统一预览卡 / 塌缩吸附 / 横滑 / 合成 Tab / 二元吸附 / 自然过渡 / 三分面与合并块数 / 横滑与分面对齐 / 左右边缘贴屏 / 书名归切换来源 / 固定卡片与下半部吸附 / 上游核心与功能链路')

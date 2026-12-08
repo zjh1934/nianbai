@@ -914,6 +914,7 @@ fun MorePage(
     onPullRelay: () -> Unit,
     onUploadLog: () -> Unit,
     onUploadLogImage: () -> Unit,
+    version: String = "0",
 ) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     val state by repo.state.collectAsState()
@@ -1065,8 +1066,8 @@ fun MorePage(
         }
         GroupLabel("软件")
         SoftCard(Modifier.fillMaxWidth()) {
-            MoreRow("运行日志（24h · 可筛选）") { onOpenLog() }
-            MoreRow("复制脱敏诊断摘要") { onCopy(EventLog.summary(ctx, "0.3.0")) }
+            MoreRow("运行日志中心（分级筛选 / 搜索 / 快照）") { onOpenLog() }
+            MoreRow("复制脱敏诊断摘要") { onCopy(EventLog.summary(ctx, version)) }
             MoreRow("导出完整日志") { onExportLog() }
             MoreRow("上传诊断日志（纯文本）") { onUploadLog() }
             MoreRow("上传诊断日志（带一张截图）") { onUploadLogImage() }
@@ -1321,6 +1322,162 @@ fun ReadPage(task: NbTask, onClose: () -> Unit) {
                 Text(para.trim(), fontSize = 15.sp, lineHeight = 26.sp,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.fillMaxWidth().padding(vertical = 9.dp))
+            }
+        }
+    }
+}
+
+
+/**
+ * v0.5.0 · 日志中心：把「一个纯文本浮层」换成真能排查的整页。
+ * 四态筛选（最近 / 只看报错 / 运行快照 / 搜索）+ 级别与标签二级过滤 +
+ * 事件计数 + 复制摘要 / 导出完整日志 / 清空 / 上传 / 刷新。
+ * 报错行自动带一条 RUNTIME_STATE（报错前软件在干嘛），不会再「什么都监测不到」。
+ */
+@Composable
+fun LogCenterPage(
+    version: String,
+    onClose: () -> Unit,
+    onToast: (String) -> Unit,
+    onCopy: (String) -> Unit,
+    onExport: () -> Unit,
+    onUpload: () -> Unit,
+    onUploadImage: () -> Unit,
+) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var refresh by remember { mutableIntStateOf(0) }
+    var mode by remember { mutableIntStateOf(0) }
+    var query by remember { mutableStateOf("") }
+    var level by remember { mutableStateOf<EventLog.Level?>(null) }
+    var tag by remember { mutableStateOf<EventLog.Tag?>(null) }
+    val counts = remember(refresh) { EventLog.counts(ctx) }
+    val entries = remember(refresh, mode, query, level, tag) {
+        EventLog.query(ctx, EventLog.Filter(
+            mode = mode, query = query, level = level, tag = tag, limit = 400))
+    }
+    val modes = listOf("最近事件", "只看报错", "运行快照", "搜索")
+    Column(Modifier.fillMaxSize().padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(32.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surface)
+                .clickable { onClose() }, contentAlignment = Alignment.Center) {
+                Text("‹", fontSize = 20.sp, color = Muted)
+            }
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Text("运行日志", fontSize = 18.sp, fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface)
+                Text("共 ${counts.total} 条 · 错误 ${counts.errors} · 警告 ${counts.warns} · 24h 保留",
+                    fontSize = 11.sp, color = Muted)
+            }
+            SmallPill("刷新") { EventLog.prune(ctx); refresh++ }
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            modes.forEachIndexed { i, m ->
+                Box(Modifier.padding(end = 6.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (mode == i) BlueLo else MaterialTheme.colorScheme.surface)
+                    .border(0.5.dp, if (mode == i) Blue else Hair, RoundedCornerShape(12.dp))
+                    .clickable { mode = i }.padding(horizontal = 11.dp, vertical = 7.dp)) {
+                    Text(m, fontSize = 11.sp, color = if (mode == i) BlueHi else Muted)
+                }
+            }
+        }
+        if (mode == 3) {
+            Spacer(Modifier.height(8.dp))
+            Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+                .background(MaterialTheme.colorScheme.surface)
+                .border(0.5.dp, Hair, RoundedCornerShape(12.dp))
+                .padding(horizontal = 12.dp, vertical = 10.dp)) {
+                BasicTextField(value = query, onValueChange = { query = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = TextStyle(fontSize = 13.sp, color = MaterialTheme.colorScheme.onSurface),
+                    decorationBox = { inner ->
+                        if (query.isEmpty()) Text("搜动作 / 详情 / 分类，例如 MERGE、SEG、引擎", fontSize = 13.sp, color = Muted)
+                        inner()
+                    })
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            verticalAlignment = Alignment.CenterVertically) {
+            Text("级别", fontSize = 10.sp, color = Muted)
+            Spacer(Modifier.width(6.dp))
+            EventLog.Level.values().forEach { l ->
+                Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (level == l) BlueLo else Color.Transparent)
+                    .clickable { level = if (level == l) null else l }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Text(l.short, fontSize = 10.sp, color = if (level == l) BlueHi else Muted)
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Text("分类", fontSize = 10.sp, color = Muted)
+            Spacer(Modifier.width(6.dp))
+            EventLog.Tag.values().forEach { t ->
+                if ((counts.byTag[t] ?: 0) == 0) return@forEach
+                Box(Modifier.padding(end = 5.dp).clip(RoundedCornerShape(9.dp))
+                    .background(if (tag == t) BlueLo else Color.Transparent)
+                    .clickable { tag = if (tag == t) null else t }
+                    .padding(horizontal = 8.dp, vertical = 5.dp)) {
+                    Text(t.label, fontSize = 10.sp, color = if (tag == t) BlueHi else Muted)
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.weight(1f).fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surface)
+            .border(0.5.dp, Hair, RoundedCornerShape(16.dp))) {
+            if (entries.isEmpty()) {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Glyph(GlyphKind.SEARCH, Muted, 30.dp)
+                        Spacer(Modifier.height(8.dp))
+                        Text("这个筛选下还没有事件", fontSize = 13.sp, color = Muted)
+                        Text("去合成一段 / 播一下 / 导入模型，再回来看", fontSize = 11.sp, color = Muted)
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(10.dp)) {
+                    items(entries.size) { i ->
+                        val e = entries[i]
+                        val c = when (e.level) {
+                            EventLog.Level.ERROR -> Color(0xFFD64545)
+                            EventLog.Level.WARN -> Warn
+                            EventLog.Level.AUDIT -> BlueHi
+                            EventLog.Level.DEBUG -> Muted
+                            else -> MaterialTheme.colorScheme.onSurface
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                            Box(Modifier.width(3.dp).height(30.dp).clip(CircleShape).background(c))
+                            Spacer(Modifier.width(8.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text("${e.level.short}/${e.tag.label} ${e.action}",
+                                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = c, maxLines = 1)
+                                Text(e.detail.ifBlank { "—" }, fontSize = 10.sp, color = Muted, maxLines = 2)
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Text(java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                                .format(java.util.Date(e.ts)), fontSize = 9.sp, color = Muted)
+                        }
+                    }
+                }
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+            SmallPill("复制诊断摘要") { onCopy(EventLog.summary(ctx, version)) }
+            Spacer(Modifier.width(6.dp))
+            SmallPill("导出完整日志") { onExport() }
+            Spacer(Modifier.width(6.dp))
+            SmallPill("上传纯文本") { onUpload() }
+            Spacer(Modifier.width(6.dp))
+            SmallPill("带图上传") { onUploadImage() }
+            Spacer(Modifier.width(6.dp))
+            SmallPill("清空日志") {
+                EventLog.clear(ctx); refresh++
+                EventLog.i(ctx, EventLog.Tag.LOG, "LOG_CLEAR", "by=user")
+                onToast("已清空，这一条重新开始记")
             }
         }
     }

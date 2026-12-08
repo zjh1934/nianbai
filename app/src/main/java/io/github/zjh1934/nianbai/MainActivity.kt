@@ -59,6 +59,7 @@ import io.github.zjh1934.nianbai.ui.BrowseOverlay
 import io.github.zjh1934.nianbai.ui.ChapterHubPage
 import io.github.zjh1934.nianbai.ui.ComposeSheet
 import io.github.zjh1934.nianbai.ui.HomePage
+import io.github.zjh1934.nianbai.ui.LogCenterPage
 import io.github.zjh1934.nianbai.ui.MiniPlayerBar
 import io.github.zjh1934.nianbai.ui.MixerPage
 import io.github.zjh1934.nianbai.ui.MorePage
@@ -75,14 +76,29 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
-private const val VER = "0.4.0"
+private const val VER = "0.5.0"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        EventLog.installCrashHandler(this)
+        EventLog.i(this, EventLog.Tag.APP, "APP_CREATE", "v=$VER")
         setContent { AppShell() }
     }
+    override fun onStart() { super.onStart(); EventLog.i(this, EventLog.Tag.APP, "APP_START_LIFECYCLE", "") }
+    override fun onResume() {
+        super.onResume()
+        EventLog.i(this, EventLog.Tag.APP, "APP_RESUME", "")
+        EventLog.state("app", "foreground")
+    }
+    override fun onPause() {
+        EventLog.i(this, EventLog.Tag.APP, "APP_PAUSE", "")
+        EventLog.state("app", "background")
+        super.onPause()
+    }
+    override fun onStop() { EventLog.i(this, EventLog.Tag.APP, "APP_STOP", ""); super.onStop() }
+    override fun onDestroy() { EventLog.i(this, EventLog.Tag.APP, "APP_DESTROY", ""); super.onDestroy() }
 }
 
 /**
@@ -105,7 +121,6 @@ private fun AppShell() {
 
     var tab by rememberSaveable { mutableStateOf(0) }
     var overlay by rememberSaveable { mutableStateOf("") }
-    var logMode by remember { mutableStateOf(0) }
     var updateText by remember { mutableStateOf("") }
     var miniHidden by rememberSaveable { mutableStateOf(false) }
     var resumeAsked by rememberSaveable { mutableStateOf(false) }
@@ -119,20 +134,35 @@ private fun AppShell() {
     // Android 13+ 通知权限：不授权服务照起，只是通知不展示，不阻断任何功能。
     val notifPerm = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
     LaunchedEffect(Unit) {
-        EventLog.prune(ctx)
+        val removed = EventLog.prune(ctx)
+        val ms = ModelStore.status(ctx, state.voiceMode)
+        EventLog.setSnap(ctx, VER, NativeTts.available, if (ms.ready) "ready" else "missing=${ms.missing.size}")
+        EventLog.i(ctx, EventLog.Tag.APP, "APP_START", "v=$VER engine=${NativeTts.available} pruned=$removed")
+        EventLog.state("app", "starting")
         runner.start()
-        EventLog.log(ctx, "APP_START", "v=$VER engine=${NativeTts.available}")
-        try { ctx.startForegroundService(Intent(ctx, ProduceService::class.java)) } catch (_: Throwable) { }
+        try {
+            ctx.startForegroundService(Intent(ctx, ProduceService::class.java))
+            EventLog.i(ctx, EventLog.Tag.SVC, "SERVICE_REQUEST", "from=activity")
+        } catch (t: Throwable) {
+            EventLog.e(ctx, EventLog.Tag.SVC, "SERVICE_REQUEST_FAIL", "err=${t.javaClass.simpleName}")
+        }
         if (Build.VERSION.SDK_INT >= 33) {
             try { notifPerm.launch(Manifest.permission.POST_NOTIFICATIONS) } catch (_: Throwable) { }
         }
     }
     DisposableEffect(Unit) { onDispose { player.release() } }
 
-    fun showOverlay(kind: String) { orb.fanOpen = false; orb.hotIndex = -1; overlay = kind }
+    fun showOverlay(kind: String) {
+        orb.fanOpen = false; orb.hotIndex = -1
+        EventLog.i(ctx, EventLog.Tag.UI, "OVERLAY_OPEN", "kind=${kind.substringBefore(':')}")
+        overlay = kind
+    }
     BackHandler(enabled = overlay.isNotEmpty() || orb.fanOpen || tab != 0) {
         when {
-            overlay.isNotEmpty() -> overlay = ""
+            overlay.isNotEmpty() -> {
+                EventLog.i(ctx, EventLog.Tag.UI, "OVERLAY_CLOSE", "kind=${overlay.substringBefore(':')}")
+                overlay = ""
+            }
             orb.fanOpen -> { orb.fanOpen = false; orb.hotIndex = -1 }
             else -> tab = 0
         }
@@ -163,13 +193,14 @@ private fun AppShell() {
         if (ps.isEmpty()) { toast("还没有合成好的音频"); return }
         player.play(ps, ns, id = "scope:$scope:${state.activeBook}")
         miniHidden = false
+        EventLog.i(ctx, EventLog.Tag.UI, "PLAY_ALL", "tracks=${ps.size} scope=$scope")
         toast("开始播放 ${ps.size} 段")
     }
     fun pasteDirect() {
         val got = clipboard.getText()?.text.orEmpty()
         if (got.isBlank()) { toast("剪贴板里没有文字"); return }
         toast(repo.addTask(got, scope, origin = "paste"))
-        EventLog.log(ctx, "PASTE_TASK", "chars=${got.length}")
+        EventLog.i(ctx, EventLog.Tag.UI, "PASTE_TASK", "chars=${got.length} scope=$scope")
     }
     fun exportAudio() {
         val items = mutableListOf<Pair<String, File>>()
@@ -181,7 +212,7 @@ private fun AppShell() {
         }
         val (n, err) = AudioExport.export(ctx, items)
         toast(if (n > 0) "已导出 $n 个音频到所选目录" else "导出失败：$err")
-        EventLog.log(ctx, "EXPORT_AUDIO", "ok=$n")
+        EventLog.i(ctx, EventLog.Tag.UI, "EXPORT_AUDIO_CLICK", "ok=$n err=${EventLog.hash(err)}")
     }
     fun checkUpdate() {
         ioScope.launch {
@@ -208,7 +239,7 @@ private fun AppShell() {
                     if (img != null) "用户主动附上的截图" else "")
             }
             toast(if (ok) "诊断日志已传到 $msg" else "上传失败：$msg")
-            EventLog.log(ctx, "LOG_UPLOAD", "ok=$ok image=${img != null}")
+            EventLog.i(ctx, EventLog.Tag.UI, "LOG_UPLOAD_CLICK", "ok=$ok image=${img != null}")
         }
     }
 
@@ -220,15 +251,19 @@ private fun AppShell() {
             val book = if (name.endsWith(".epub", true)) BookParser.parseEpub(name, bytes) else BookParser.parseTxt(name, bytes)
             repo.addBook(BookEntry(UUID.randomUUID().toString(), book.title, book.chapters.size, System.currentTimeMillis()))
             book.chapters.forEach { ch -> repo.addTask(ch.text, "电子书", bookTitle = book.title, chapter = ch.title, origin = "book") }
-            EventLog.log(ctx, "BOOK_IMPORT", "chapters=${book.chapters.size}")
+            EventLog.i(ctx, EventLog.Tag.BOOK, "BOOK_IMPORT",
+                "chapters=${book.chapters.size} chaptersChars=${book.chapters.sumOf { it.text.length }}")
             toast("《${book.title}》已导入 ${book.chapters.size} 章")
-        } catch (t: Throwable) { toast("导入失败：${t.javaClass.simpleName}") }
+        } catch (t: Throwable) {
+            EventLog.e(ctx, EventLog.Tag.BOOK, "BOOK_IMPORT_FAIL", "err=${t.javaClass.simpleName}")
+            toast("导入失败：${t.javaClass.simpleName}")
+        }
     }
     val pickModel = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         val f = ModelStore.import(ctx, uri)
         toast(if (f != null) "已导入 ${f.name}" else "不是有效的 GGUF 文件")
-        EventLog.log(ctx, "MODEL_IMPORT", "ok=${f != null}")
+        EventLog.i(ctx, EventLog.Tag.UI, "MODEL_IMPORT_CLICK", "ok=${f != null}")
     }
     val pickVoiceRef = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
@@ -242,6 +277,7 @@ private fun AppShell() {
     val pickTree = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         AudioExport.saveTree(ctx, uri)
+        EventLog.i(ctx, EventLog.Tag.UI, "EXPORT_TREE_PICK", "saved=true")
         toast("导出目录已记住，点「导出章成品到已选目录」即可")
     }
     val pickLogImage = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
@@ -259,10 +295,9 @@ private fun AppShell() {
     }
     val chapterBook = if (overlay.startsWith("chapters:")) overlay.removePrefix("chapters:") else ""
     val readTask = if (overlay.startsWith("read:")) state.tasks.firstOrNull { it.id == overlay.removePrefix("read:") } else null
-    val overlayOpen = overlay == "log" || overlay == "about" || overlay.startsWith("seg:")
+    val overlayOpen = overlay == "about" || overlay.startsWith("seg:")
     val overlayTitle = when {
         overlay.startsWith("seg:") -> "这一块的正文"
-        overlay == "log" -> "运行日志（24 小时）"
         overlay == "about" -> "关于念白"
         else -> ""
     }
@@ -271,7 +306,6 @@ private fun AppShell() {
             val i = overlay.substringAfter(":").toIntOrNull() ?: -1
             d.active?.segs?.getOrNull(i)?.text ?: "这一块还没有正文"
         }
-        overlay == "log" -> EventLog.filtered(ctx, logMode).ifBlank { "近 24 小时没有事件" }
         overlay == "about" -> "念白 v$VER\n固定包名 io.github.zjh1934.nianbai\n引擎：上游 qwentts.cpp（Qwen3-TTS 1.7B）\n" +
             "本地引擎：${if (NativeTts.available) NativeTts.version else "未随包编译"}\n" +
             "订阅源：${UpdateChecker.FEED}\n\n$updateText"
@@ -291,7 +325,7 @@ private fun AppShell() {
                             val next = !state.stopped
                             repo.setStopped(next)
                             if (next) runner.cancelCurrent()
-                            EventLog.log(ctx, "STOP_TOGGLE", "stopped=$next")
+                            EventLog.i(ctx, EventLog.Tag.UI, "STOP_TOGGLE_CLICK", "stopped=$next")
                             toast(if (next) "已停止 · 当前块收尾后停" else "继续 · 队列接着合成")
                         }
                     )
@@ -326,8 +360,9 @@ private fun AppShell() {
                                 onImportModel = { pickModel.launch(arrayOf("*/*")) },
                                 onExportLog = {
                                     val f = File(ctx.getExternalFilesDir(null), "nianbai.log")
-                                    f.writeText(EventLog.text(ctx))
-                                    toast("日志已导出到 ${f.absolutePath}")
+                                    f.writeText(EventLog.exportBundle(ctx, VER))
+                                    EventLog.i(ctx, EventLog.Tag.LOG, "LOG_EXPORT", "bytes=${f.length()}")
+                                    toast("完整日志已导出到 ${f.absolutePath}")
                                 },
                                 onCopy = { copy(it) },
                                 onPickExportTree = { pickTree.launch(null) },
@@ -339,12 +374,16 @@ private fun AppShell() {
                                 onPullRelay = { pullRelay() },
                                 onUploadLog = { uploadLog(null) },
                                 onUploadLogImage = { pickLogImage.launch("image/*") },
+                                version = VER,
                             )
                         }
                     }
                 }
                 BottomChrome(
-                    tab = tab, onTab = { tab = it }, orb = orb,
+                    tab = tab, onTab = {
+                        EventLog.i(ctx, EventLog.Tag.UI, "TAB_SWITCH", "from=$tab to=$it")
+                        tab = it
+                    }, orb = orb,
                     onOrbClick = { showOverlay("compose") },
                     onOrbAction = { idx -> if (idx == 0) showOverlay("browse") else pasteDirect() },
                     modifier = Modifier.align(Alignment.BottomCenter)
@@ -379,7 +418,7 @@ private fun AppShell() {
                 onToast = { toast(it) },
                 onSubmit = { text ->
                     toast(repo.addTask(text, scope, origin = "paste"))
-                    EventLog.log(ctx, "COMPOSE_TASK", "chars=${text.length}")
+                    EventLog.i(ctx, EventLog.Tag.UI, "COMPOSE_TASK", "chars=${text.length} scope=$scope")
                 }
             )
             BrowseOverlay(
@@ -390,12 +429,28 @@ private fun AppShell() {
             SimpleOverlay(
                 open = overlayOpen, title = overlayTitle, body = overlayBody,
                 onClose = { overlay = "" },
-                copyLabel = if (overlay == "log") (if (logMode == 0) "只看报错" else "看全部") else "复制",
-                onCopy = {
-                    if (overlay == "log") logMode = if (logMode == 0) 1 else 0
-                    else copy(overlayBody)
-                }
+                copyLabel = "复制",
+                onCopy = { copy(overlayBody) }
             )
+            // v0.5.0 · 日志中心：整页分级筛选 / 搜索 / 快照 / 导出 / 上传 / 清空
+            if (overlay == "log") {
+                Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
+                    LogCenterPage(
+                        version = VER,
+                        onClose = { overlay = "" },
+                        onToast = { toast(it) },
+                        onCopy = { copy(it) },
+                        onExport = {
+                            val f = File(ctx.getExternalFilesDir(null), "nianbai-v$VER-full.log")
+                            f.writeText(EventLog.exportBundle(ctx, VER))
+                            EventLog.i(ctx, EventLog.Tag.LOG, "LOG_EXPORT", "bytes=${f.length()}")
+                            toast("完整日志已导出到 ${f.absolutePath}")
+                        },
+                        onUpload = { uploadLog(null) },
+                        onUploadImage = { pickLogImage.launch("image/*") },
+                    )
+                }
+            }
             // 章节目录 / 阅读：整屏页，盖住底部坞与扇形层
             if (chapterBook.isNotEmpty()) {
                 Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
@@ -420,10 +475,16 @@ private fun AppShell() {
                     title = { Text("还有 $pendingCount 块没做完") },
                     text = { Text("上次退到一半。已做好的块不会重做，接着从缺的那块往下走。") },
                     confirmButton = {
-                        TextButton(onClick = { repo.setStopped(false); resumeAsked = true }) { Text("接着做") }
+                        TextButton(onClick = {
+                            EventLog.i(ctx, EventLog.Tag.UI, "RESUME_ASK", "choice=resume pending=$pendingCount")
+                            repo.setStopped(false); resumeAsked = true
+                        }) { Text("接着做") }
                     },
                     dismissButton = {
-                        TextButton(onClick = { repo.setStopped(true); resumeAsked = true }) { Text("先不做") }
+                        TextButton(onClick = {
+                            EventLog.i(ctx, EventLog.Tag.UI, "RESUME_ASK", "choice=defer pending=$pendingCount")
+                            repo.setStopped(true); resumeAsked = true
+                        }) { Text("先不做") }
                     }
                 )
             }
